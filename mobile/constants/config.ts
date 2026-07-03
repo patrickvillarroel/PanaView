@@ -45,6 +45,8 @@ export const ESPACIADO = {
   xxl: 32,
 };
 
+export const GOOGLE_CLIENT_ID = '856950757413-kf19rd0ekl3cda4us7nchl49bmbmvoeu.apps.googleusercontent.com';
+
 export const BORDES = {
   redondeado: 8,
   redondeadoGrande: 12,

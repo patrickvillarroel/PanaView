@@ -9,6 +9,7 @@ interface UseAuthReturn {
   loading: boolean;
   isAuthenticated: boolean;
   login: (email: string, password: string) => Promise<void>;
+  loginWithGoogle: (idToken: string) => Promise<void>;
   register: (nombre: string, email: string, password: string, rol_id: number, terminos_aceptados: boolean) => Promise<void>;
   logout: () => Promise<void>;
 }
@@ -19,6 +20,15 @@ export function useAuth(): UseAuthReturn {
   const login = useCallback(async (email: string, password: string) => {
     try {
       const response = await authService.login({ email, password });
+      await contextLogin(response.token, response.usuario);
+    } catch (error) {
+      throw error;
+    }
+  }, [contextLogin]);
+
+  const loginWithGoogle = useCallback(async (idToken: string) => {
+    try {
+      const response = await authService.loginWithGoogle(idToken);
       await contextLogin(response.token, response.usuario);
     } catch (error) {
       throw error;
@@ -44,6 +54,7 @@ export function useAuth(): UseAuthReturn {
     loading,
     isAuthenticated,
     login,
+    loginWithGoogle,
     register,
     logout,
   };

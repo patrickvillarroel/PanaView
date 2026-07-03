@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { register, login, me, updateMe } = require('../controllers/authController');
+const { register, login, googleLogin, me, updateMe } = require('../controllers/authController');
 const authMiddleware = require('../middlewares/authMiddleware');
 
 /**
@@ -87,6 +87,33 @@ router.post('/register', register);
  *         description: Credenciales inválidas
  */
 router.post('/login', login);
+
+/**
+ * @swagger
+ * /api/auth/google:
+ *   post:
+ *     summary: Iniciar sesión con Google
+ *     tags: [Auth]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [idToken]
+ *             properties:
+ *               idToken:
+ *                 type: string
+ *                 description: ID token de Google
+ *     responses:
+ *       200:
+ *         description: Login exitoso, retorna JWT
+ *       400:
+ *         description: Token de Google es requerido
+ *       401:
+ *         description: Token de Google inválido o expirado
+ */
+router.post('/google', googleLogin);
 
 /**
  * @swagger
