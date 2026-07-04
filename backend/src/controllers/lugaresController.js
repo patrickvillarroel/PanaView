@@ -2,7 +2,7 @@ const { Lugar, CategoriaLugar, ImagenLugar, ResenaLugar, sequelize } = require('
 const { success, error } = require('../utils/responseHelper');
 const { calcularDistancia } = require('../utils/geoHelper');
 const { traducirTexto } = require('../utils/traducir');
-const { Op } = require('sequelize');
+const { Op, fn, col } = require('sequelize');
 
 // Crea o actualiza la imagen de portada de un lugar a partir de una URL.
 // Si la URL viene vacía/null, no hace nada (mantiene la portada actual).
@@ -271,6 +271,65 @@ async function deleteLugar(req, res, next) {
   }
 }
 
+// Buscar lugares por texto libre
+async function buscarLugares(req, res, next) {
+  try {
+    const { q } = req.query;
+
+    if (!q || !q.trim()) {
+      return error(res, 'El parámetro "q" es requerido', 400);
+    }
+
+    const query = q.trim();
+    const like = `%${query}%`;
+
+    const lugares = await Lugar.findAll({
+      where: {
+        activo: true,
+        [Op.or]: [
+          { nombre: { [Op.like]: like } },
+          { descripcion: { [Op.like]: like } },
+          { provincia: { [Op.like]: like } },
+          { '$categoria.nombre$': { [Op.like]: like } },
+        ],
+      },
+      include: [
+        {
+          model: CategoriaLugar,
+          as: 'categoria',
+          attributes: ['id', 'nombre', 'icono'],
+        },
+        {
+          model: ImagenLugar,
+          as: 'imagenes',
+          attributes: ['url', 'es_portada', 'orden'],
+        },
+      ],
+    });
+
+    // Obtener calificaciones
+    const lugaresFinal = await Promise.all(
+      lugares.map(async (lugar) => {
+        const [resultados] = await sequelize.query(
+          `SELECT ROUND(AVG(calificacion), 1) as promedio, COUNT(*) as total 
+           FROM resenas_lugar WHERE lugar_id = ?`,
+          { replacements: [lugar.id] }
+        );
+
+        return {
+          ...lugar.toJSON(),
+          calificacion_promedio: parseFloat(resultados[0]?.promedio || 0),
+          total_resenas: parseInt(resultados[0]?.total || 0),
+        };
+      })
+    );
+
+    return success(res, lugaresFinal);
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   getLugaresCercanos,
   getAllLugares,
@@ -278,4 +337,5 @@ module.exports = {
   createLugar,
   updateLugar,
   deleteLugar,
+  buscarLugares,
 };
