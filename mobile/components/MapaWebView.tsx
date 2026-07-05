@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   Linking,
+  Modal,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -710,6 +711,7 @@ export default function MapaWebView({ onLugarPress, onNegocioPress }: Props) {
   const [permiso, setPermiso] = useState<'pendiente' | 'concedido' | 'denegado'>('pendiente');
   const [cargandoSitios, setCargandoSitios] = useState(false);
   const [sitiosCercanos, setSitiosCercanos] = useState(0);
+  const [sinResultados, setSinResultados] = useState(false);
   const [mapaListo, setMapaListo] = useState(false);
   const [offline, setOffline] = useState(false);
   const [ultimaConsulta, setUltimaConsulta] = useState<{ lat: number; lng: number } | null>(null);
@@ -839,6 +841,7 @@ export default function MapaWebView({ onLugarPress, onNegocioPress }: Props) {
       if (!coords) {
         enviarLugaresAlMapa([]);
         setSitiosCercanos(0);
+        setSinResultados(false);
         return;
       }
 
@@ -853,6 +856,7 @@ export default function MapaWebView({ onLugarPress, onNegocioPress }: Props) {
         ultimosPuntosRef.current = puntos; // guardar caché
         enviarLugaresAlMapa(puntos);
         setSitiosCercanos(puntos.length);
+        setSinResultados(puntos.length === 0);
         setUltimaConsulta({ lat: coords.lat, lng: coords.lng });
         primeraConsultaRealizadaRef.current = true;
         // reconexión exitosa
@@ -861,6 +865,7 @@ export default function MapaWebView({ onLugarPress, onNegocioPress }: Props) {
         const sinRed = !error?.response; // sin response = sin internet
         if (sinRed) {
           setOffline(true);
+          setSinResultados(false);
           // mantener los marcadores del último fetch exitoso
           if (ultimosPuntosRef.current.length > 0) {
             enviarLugaresAlMapa(ultimosPuntosRef.current);
@@ -870,6 +875,7 @@ export default function MapaWebView({ onLugarPress, onNegocioPress }: Props) {
           // error del servidor — mostrar toast temporal
           const msg = error?.response?.data?.message || 'Error al conectar con el servidor';
           setErrorApi(msg);
+          setSinResultados(false);
         }
       } finally {
         consultaEnProgresoRef.current = false;
@@ -960,6 +966,30 @@ export default function MapaWebView({ onLugarPress, onNegocioPress }: Props) {
       />
       {offline && <BannerOffline />}
       {errorApi && <ToastError mensaje={errorApi} />}
+      <Modal
+        visible={sinResultados}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => setSinResultados(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, isDark && { backgroundColor: '#111827' }]}>
+            <View style={styles.modalIconWrap}>
+              <Ionicons name="search-outline" size={28} color="#1A73E8" />
+            </View>
+            <Text style={[styles.modalTitulo, isDark && { color: '#E5E7EB' }]}>
+              No hay sitios cercanos
+            </Text>
+            <Text style={[styles.modalTexto, isDark && { color: '#9CA3AF' }]}>
+              No encontramos lugares dentro del radio actual. Puedes mover el mapa o volver a buscar.
+            </Text>
+            <TouchableOpacity style={styles.modalBoton} onPress={() => setSinResultados(false)} activeOpacity={0.85}>
+              <Text style={styles.modalBotonTexto}>Entendido</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
       {cargandoSitios && (
         <View style={styles.pilulaCargaWrapper}>
           <View style={[styles.pilulaCarga, isDark && { backgroundColor: '#1F2937' }]}>
@@ -1147,7 +1177,7 @@ function PanelInferior({
   );
 }
 
-function combinarPuntosCercanos(lugares: Lugar[], negocios: Negocio[]): PuntoMapa[] {
+export function combinarPuntosCercanos(lugares: Lugar[], negocios: Negocio[]): PuntoMapa[] {
   const puntosLugar = lugares.map((lugar) => ({
     id: lugar.id,
     tipo: 'lugar' as const,
@@ -1558,6 +1588,65 @@ const styles = StyleSheet.create({
     height: 52,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.48)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+
+  modalCard: {
+    width: '100%',
+    maxWidth: 360,
+    borderRadius: 24,
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 22,
+    paddingVertical: 24,
+    alignItems: 'center',
+  },
+
+  modalIconWrap: {
+    width: 56,
+    height: 56,
+    borderRadius: 18,
+    backgroundColor: 'rgba(26,115,232,0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14,
+  },
+
+  modalTitulo: {
+    color: '#111827',
+    fontSize: 18,
+    fontWeight: '800',
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+
+  modalTexto: {
+    color: '#4B5563',
+    fontSize: 14,
+    lineHeight: 20,
+    textAlign: 'center',
+    marginBottom: 18,
+  },
+
+  modalBoton: {
+    minWidth: 132,
+    borderRadius: 14,
+    backgroundColor: '#1A73E8',
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+
+  modalBotonTexto: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '800',
   },
 
 
