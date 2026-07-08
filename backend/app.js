@@ -32,8 +32,24 @@ app.post(
 
 // Middleware
 app.use(express.json());
+
+// CORS: permitir solo orígenes específicos
+const corsOrigins = process.env.CORS_ORIGINS
+  ? process.env.CORS_ORIGINS.split(',').map((o) => o.trim())
+  : [
+      'http://localhost:8081',   // Expo dev
+      'http://localhost:19006',  // Expo web
+      'http://localhost:3000',   // Swagger docs
+      'http://192.168.1.109:8081', // Expo en dispositivo físico
+    ];
+
 app.use(cors({
-  origin: '*', // En producción, especificar orígenes permitidos
+  origin: (origin, callback) => {
+    // Permitir requests sin origin (mobile apps, Postman, curl)
+    if (!origin) return callback(null, true);
+    if (corsOrigins.includes(origin)) return callback(null, true);
+    callback(new Error('No permitido por CORS'));
+  },
   credentials: true,
 }));
 
