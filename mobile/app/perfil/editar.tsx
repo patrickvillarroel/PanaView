@@ -11,7 +11,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as SecureStore from 'expo-secure-store';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -96,7 +96,7 @@ export default function EditarPerfilScreen() {
       };
 
       setUsuario(usuarioBase);
-      await AsyncStorage.setItem('usuario', JSON.stringify(usuarioBase));
+      await SecureStore.setItemAsync('usuario', JSON.stringify(usuarioBase));
 
       Alert.alert('Perfil actualizado', 'Tus cambios se guardaron correctamente.', [
         {

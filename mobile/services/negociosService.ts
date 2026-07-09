@@ -2,6 +2,17 @@ import api from './api';
 import { Negocio, CategoriaNegocio, ApiResponse } from '../types';
 
 class NegociosService {
+  async buscarNegocios(q: string): Promise<Negocio[]> {
+    try {
+      const response = await api.get<ApiResponse<Negocio[]>>('/negocios/buscar', {
+        params: { q },
+      });
+      return response.data.data || [];
+    } catch (error: any) {
+      throw error;
+    }
+  }
+
   async getCategorias(): Promise<CategoriaNegocio[]> {
     try {
       const response = await api.get<ApiResponse<CategoriaNegocio[]>>('/negocios/categorias');

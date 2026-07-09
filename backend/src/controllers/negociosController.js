@@ -1,7 +1,7 @@
 const { Negocio, CategoriaNegocio, ImagenNegocio, ResenaNegocio, Promocion, ImagenPromocion, Usuario, sequelize } = require('../models');
 const { success, error } = require('../utils/responseHelper');
 const { calcularDistancia } = require('../utils/geoHelper');
-const { fn, col, literal } = require('sequelize');
+const { fn, col, literal, Op } = require('sequelize');
 
 // Crea o actualiza la imagen de portada de un negocio a partir de una URL.
 async function upsertPortadaNegocio(negocioId, urlPortada) {
@@ -385,6 +385,76 @@ async function updateNegocio(req, res, next) {
   }
 }
 
+// Buscar negocios por texto libre
+async function buscarNegocios(req, res, next) {
+  try {
+    const { q } = req.query;
+
+    if (!q || !q.trim()) {
+      return error(res, 'El parámetro "q" es requerido', 400);
+    }
+
+    const query = q.trim();
+    const like = `%${query}%`;
+
+    const negocios = await Negocio.findAll({
+      where: {
+        activo: true,
+        verificado: true,
+        [Op.or]: [
+          { nombre: { [Op.like]: like } },
+          { descripcion: { [Op.like]: like } },
+          { '$categoria.nombre$': { [Op.like]: like } },
+        ],
+      },
+      include: [
+        {
+          model: CategoriaNegocio,
+          as: 'categoria',
+          attributes: ['id', 'nombre', 'icono'],
+        },
+        {
+          model: ImagenNegocio,
+          as: 'imagenes',
+          attributes: ['url', 'es_portada', 'orden'],
+        },
+      ],
+    });
+
+    // Obtener ratings
+    const ratings = await ResenaNegocio.findAll({
+      attributes: [
+        'negocio_id',
+        [fn('ROUND', fn('COALESCE', fn('AVG', col('calificacion')), 0), 1), 'calificacion_promedio'],
+        [fn('COUNT', col('id')), 'total_resenas'],
+      ],
+      group: ['negocio_id'],
+      raw: true,
+    });
+
+    const ratingsMap = {};
+    ratings.forEach(r => {
+      ratingsMap[r.negocio_id] = {
+        calificacion_promedio: parseFloat(r.calificacion_promedio),
+        total_resenas: parseInt(r.total_resenas),
+      };
+    });
+
+    const negociosFinal = negocios.map(negocio => {
+      const rating = ratingsMap[negocio.id] || { calificacion_promedio: 0, total_resenas: 0 };
+      return {
+        ...negocio.toJSON(),
+        calificacion_promedio: rating.calificacion_promedio,
+        total_resenas: rating.total_resenas,
+      };
+    });
+
+    return success(res, negociosFinal);
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   getCategoriasNegocio,
   getMisNegocios,
@@ -395,4 +465,5 @@ module.exports = {
   updateNegocio,
   verifyNegocio,
   deleteNegocio,
+  buscarNegocios,
 };

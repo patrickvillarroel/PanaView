@@ -1,7 +1,10 @@
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
+const { OAuth2Client } = require('google-auth-library');
 const { Usuario, Lugar, CategoriaLugar, ImagenLugar, Negocio, CategoriaNegocio, ImagenNegocio } = require('../models');
 const { success, error } = require('../utils/responseHelper');
+
+const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
 function formatearFavorito(lugar) {
   const imagenPortada = lugar.imagenes?.find((imagen) => imagen.es_portada)?.url
@@ -281,9 +284,86 @@ async function updateMe(req, res, next) {
   }
 }
 
+// Login con Google
+async function googleLogin(req, res, next) {
+  try {
+    const { idToken } = req.body;
+
+    if (!idToken) {
+      return error(res, 'Token de Google es requerido', 400);
+    }
+
+    const ticket = await googleClient.verifyIdToken({
+      idToken,
+      audience: process.env.GOOGLE_CLIENT_ID,
+    });
+
+    const payload = ticket.getPayload();
+    const { sub: googleId, email, name, picture } = payload;
+
+    if (!email) {
+      return error(res, 'Google no proporcionó un email', 400);
+    }
+
+    let usuario = await Usuario.findOne({ where: { google_id: googleId } });
+
+    if (!usuario) {
+      usuario = await Usuario.findOne({ where: { email } });
+
+      if (usuario) {
+        usuario.google_id = googleId;
+        if (picture) usuario.foto_url = picture;
+        await usuario.save();
+      } else {
+        usuario = await Usuario.create({
+          google_id: googleId,
+          nombre: name || email.split('@')[0],
+          email,
+          foto_url: picture || null,
+          password_hash: null,
+          rol_id: 1,
+        });
+      }
+    }
+
+    const roles = ['turista', 'negocio', 'admin'];
+    const rolNombre = roles[usuario.rol_id - 1] || 'turista';
+
+    const token = jwt.sign(
+      {
+        id: usuario.id,
+        email: usuario.email,
+        nombre: usuario.nombre,
+        rol: rolNombre,
+        rol_id: usuario.rol_id,
+      },
+      process.env.JWT_SECRET,
+      { expiresIn: process.env.JWT_EXPIRES_IN }
+    );
+
+    return success(res, {
+      token,
+      usuario: {
+        id: usuario.id,
+        nombre: usuario.nombre,
+        email: usuario.email,
+        rol: rolNombre,
+        rol_id: usuario.rol_id,
+        foto_url: usuario.foto_url,
+      },
+    });
+  } catch (err) {
+    if (err.message?.includes('Token used too late') || err.message?.includes('Invalid token')) {
+      return error(res, 'Token de Google inválido o expirado', 401);
+    }
+    next(err);
+  }
+}
+
 module.exports = {
   register,
   login,
+  googleLogin,
   me,
   updateMe,
 };

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   StyleSheet,
@@ -11,10 +11,14 @@ import {
   Alert,
   Image,
 } from 'react-native';
+import * as Google from 'expo-auth-session/providers/google';
+import * as WebBrowser from 'expo-web-browser';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../hooks/useAuth';
-import { COLORES, ESPACIADO, TAMAÑOS, BORDES, BASE_URL } from '../constants/config';
+import { COLORES, ESPACIADO, TAMAÑOS, BORDES, BASE_URL, GOOGLE_CLIENT_ID } from '../constants/config';
 import LoadingOverlay from '../components/LoadingOverlay';
+
+WebBrowser.maybeCompleteAuthSession();
 
 export default function LoginScreen() {
   const [email, setEmail] = useState('');
@@ -22,8 +26,33 @@ export default function LoginScreen() {
   const [cargando, setCargando] = useState(false);
   const [errores, setErrores] = useState<{ [key: string]: string }>({});
 
-  const { login } = useAuth();
+  const { login, loginWithGoogle } = useAuth();
   const router = useRouter();
+
+  const [googleRequest, googleResponse, googlePromptAsync] = Google.useAuthRequest({
+    clientId: GOOGLE_CLIENT_ID,
+  });
+
+  useEffect(() => {
+    if (googleResponse?.type === 'success') {
+      const { id_token } = googleResponse.params;
+      if (id_token) {
+        handleGoogleLogin(id_token);
+      }
+    }
+  }, [googleResponse]);
+
+  const handleGoogleLogin = async (idToken: string) => {
+    try {
+      setCargando(true);
+      await loginWithGoogle(idToken);
+      router.replace('/(tabs)/mapa');
+    } catch (error: any) {
+      Alert.alert('Error', error.message || 'Error al iniciar sesión con Google');
+    } finally {
+      setCargando(false);
+    }
+  };
 
   const validarEmail = (text: string) => {
     const regex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -116,6 +145,20 @@ export default function LoginScreen() {
             disabled={cargando}
           >
             <Text style={styles.botonTexto}>Iniciar Sesión</Text>
+          </TouchableOpacity>
+
+          <View style={styles.dividerConTexto}>
+            <View style={styles.dividerLinea} />
+            <Text style={styles.dividerTexto}>O</Text>
+            <View style={styles.dividerLinea} />
+          </View>
+
+          <TouchableOpacity
+            style={[styles.botonGoogle, cargando && styles.botonDisabled]}
+            onPress={() => googlePromptAsync()}
+            disabled={cargando || !googleRequest}
+          >
+            <Text style={styles.botonGoogleTexto}>Continuar con Google</Text>
           </TouchableOpacity>
 
           <View style={styles.divider} />
@@ -212,6 +255,33 @@ const styles = StyleSheet.create({
     height: 1,
     backgroundColor: COLORES.acento,
     marginVertical: ESPACIADO.lg,
+  },
+  dividerConTexto: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: ESPACIADO.md,
+  },
+  dividerLinea: {
+    flex: 1,
+    height: 1,
+    backgroundColor: COLORES.acento,
+  },
+  dividerTexto: {
+    color: COLORES.textoBorrado,
+    fontSize: TAMAÑOS.fontoNormal,
+  },
+  botonGoogle: {
+    backgroundColor: COLORES.fondo,
+    borderWidth: 1.5,
+    borderColor: COLORES.textoBorrado,
+    paddingVertical: ESPACIADO.md,
+    borderRadius: BORDES.redondeado,
+    alignItems: 'center',
+  },
+  botonGoogleTexto: {
+    color: COLORES.texto,
+    fontSize: TAMAÑOS.fontoMedio,
+    fontWeight: '600',
   },
   textoRegistro: {
     textAlign: 'center',

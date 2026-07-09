@@ -1,5 +1,4 @@
 import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Usuario, AuthResponse } from '../types';
 import * as SecureStore from 'expo-secure-store';
 
@@ -28,7 +27,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   async function bootstrapAsync() {
     try {
       // Intentar restaurar el token guardado
-      const savedToken = await AsyncStorage.getItem('authToken');
+      const savedToken = await SecureStore.getItemAsync('authToken');
       
       if (savedToken) {
         // Validar que el token no haya expirado
@@ -42,14 +41,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (expirationTime > currentTime) {
           // Token válido, restaurar sesión
           setToken(savedToken);
-          const savedUsuario = await AsyncStorage.getItem('usuario');
+          const savedUsuario = await SecureStore.getItemAsync('usuario');
           if (savedUsuario) {
             setUsuario(JSON.parse(savedUsuario));
           }
         } else {
           // Token expirado, limpiar
-          await AsyncStorage.removeItem('authToken');
-          await AsyncStorage.removeItem('usuario');
+          await SecureStore.deleteItemAsync('authToken');
+          await SecureStore.deleteItemAsync('usuario');
         }
       }
     } catch (error) {
@@ -62,8 +61,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   async function login(newToken: string, newUsuario: Usuario) {
     try {
       // Guardar token y usuario
-      await AsyncStorage.setItem('authToken', newToken);
-      await AsyncStorage.setItem('usuario', JSON.stringify(newUsuario));
+      await SecureStore.setItemAsync('authToken', newToken);
+      await SecureStore.setItemAsync('usuario', JSON.stringify(newUsuario));
       
       setToken(newToken);
       setUsuario(newUsuario);
@@ -76,8 +75,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   async function logout() {
     try {
       // Limpiar almacenamiento
-      await AsyncStorage.removeItem('authToken');
-      await AsyncStorage.removeItem('usuario');
+      await SecureStore.deleteItemAsync('authToken');
+      await SecureStore.deleteItemAsync('usuario');
       
       setToken(null);
       setUsuario(null);

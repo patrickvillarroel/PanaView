@@ -20,6 +20,24 @@ interface UpdateProfilePayload {
 }
 
 class AuthService {
+  async loginWithGoogle(idToken: string): Promise<AuthResponse> {
+    try {
+      const response = await api.post<{ data: AuthResponse }>('/auth/google', { idToken });
+
+      if (!response.data?.data) {
+        throw new Error('Respuesta inválida del servidor');
+      }
+
+      return response.data.data;
+    } catch (error: any) {
+      const message = error.response?.data?.message || 'Error al iniciar sesión con Google';
+      const authError = new Error(message) as Error & { status?: number };
+      authError.status = error.response?.status;
+      throw authError;
+    }
+  }
+
+
   async register(payload: RegisterPayload): Promise<AuthResponse> {
     try {
       const response = await api.post<{ data: AuthResponse }>('/auth/register', payload);

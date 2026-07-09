@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const authMiddleware = require('../middlewares/authMiddleware');
 const roleMiddleware = require('../middlewares/roleMiddleware');
-const { getLugaresCercanos, getAllLugares, getLugarById, createLugar, updateLugar, deleteLugar } = require('../controllers/lugaresController');
+const { getLugaresCercanos, getAllLugares, getLugarById, createLugar, updateLugar, deleteLugar, buscarLugares } = require('../controllers/lugaresController');
 
 /**
  * @swagger
@@ -59,6 +59,9 @@ router.get('/', getLugaresCercanos);
 
 // Listado completo para el panel de administración (debe ir antes de /:id)
 router.get('/admin/todos', authMiddleware, roleMiddleware('admin'), getAllLugares);
+
+// Buscar lugares por texto libre (debe ir antes de /:id)
+router.get('/buscar', buscarLugares);
 
 /**
  * @swagger
