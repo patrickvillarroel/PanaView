@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 
-const API_PROTOCOL = process.env.EXPO_PUBLIC_API_PROTOCOL || 'https';
+const API_PROTOCOL = process.env.EXPO_PUBLIC_API_PROTOCOL || 'http';
 
 const getBaseUrl = (): string => {
   if (Platform.OS === 'android') {

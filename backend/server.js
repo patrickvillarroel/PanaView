@@ -38,7 +38,7 @@ async function startServer() {
         console.log(`🚀 Servidor HTTP en puerto ${PORT}`);
         console.log('⚠️  Para HTTPS, define SSL_KEY_PATH y SSL_CERT_PATH en .env');
       });
-    }   w
+    }
   } catch (error) {
     console.error('❌ Error al iniciar el servidor:', error.message);
     process.exit(1);
