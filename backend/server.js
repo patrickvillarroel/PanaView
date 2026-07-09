@@ -25,23 +25,20 @@ async function startServer() {
     // Iniciar servidor
     // Exponer instancia de sequelize para controladores que necesiten consultas directas
     app.set('sequelize', sequelize);
-
-    // HTTP (para desarrollo móvil)
-    app.listen(PORT, '0.0.0.0', () => {
-      console.log(`🚀 Servidor HTTP en puerto ${PORT}`);
-    });
-
-    // HTTPS (solo si hay certificados)
     if (sslKeyPath && sslCertPath) {
-      const HTTPS_PORT = process.env.HTTPS_PORT || 3443;
       const sslOptions = {
         key: fs.readFileSync(path.resolve(sslKeyPath)),
         cert: fs.readFileSync(path.resolve(sslCertPath)),
       };
-      https.createServer(sslOptions, app).listen(HTTPS_PORT, '0.0.0.0', () => {
-        console.log(`🔒 Servidor HTTPS en puerto ${HTTPS_PORT}`);
+      https.createServer(sslOptions, app).listen(PORT, '0.0.0.0', () => {
+        console.log(`🔒 Servidor HTTPS en puerto ${PORT}`);
       });
-    }
+    } else {
+      app.listen(PORT, '0.0.0.0', () => {
+        console.log(`🚀 Servidor HTTP en puerto ${PORT}`);
+        console.log('⚠️  Para HTTPS, define SSL_KEY_PATH y SSL_CERT_PATH en .env');
+      });
+    }   w
   } catch (error) {
     console.error('❌ Error al iniciar el servidor:', error.message);
     process.exit(1);

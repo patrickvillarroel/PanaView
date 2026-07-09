@@ -1,19 +1,19 @@
-// Configuración global de la aplicación
 import { Platform } from 'react-native';
+
+const API_PROTOCOL = process.env.EXPO_PUBLIC_API_PROTOCOL || 'https';
 
 const getBaseUrl = (): string => {
   if (Platform.OS === 'android') {
-    // Android emulator accede al host mediante 10.0.2.2, real device usa IP local
-    return 'http://192.168.0.2:3000';
+    return `${API_PROTOCOL}://192.168.0.2:3000`;
   }
-  return 'http://localhost:3000';
+  return `${API_PROTOCOL}://localhost:3000`;
 };
 
 const getApiUrl = (): string => `${getBaseUrl()}/api`;
 
 export const BASE_URL = getBaseUrl();
 export const API_URL = getApiUrl();
-export const RADIO_DEFAULT = 500; // metros
+export const RADIO_DEFAULT = 500;
 
 export const COLORES = {
   primario: '#1F4E79',
