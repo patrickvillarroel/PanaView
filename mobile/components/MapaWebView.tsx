@@ -5,6 +5,7 @@ import {
   Linking,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -557,6 +558,27 @@ const MAPA_HTML = `
         }
       };
 
+      window.ajustarVistaParaResultados = function (puntosJSON) {
+        try {
+          var puntos = typeof puntosJSON === 'string' ? JSON.parse(puntosJSON) : puntosJSON;
+          if (!Array.isArray(puntos) || puntos.length === 0) return;
+          var bounds = [];
+          puntos.forEach(function (p) {
+            var lat = Number(p.latitud != null ? p.latitud : p.lat);
+            var lng = Number(p.longitud != null ? p.longitud : p.lng);
+            if (isFinite(lat) && isFinite(lng)) bounds.push([lat, lng]);
+          });
+          if (bounds.length === 0) return;
+          if (bounds.length === 1) {
+            map.setView(bounds[0], 15, { animate: true, duration: 0.6 });
+          } else {
+            map.fitBounds(bounds, { padding: [48, 48], maxZoom: 16, animate: true, duration: 0.6 });
+          }
+        } catch (error) {
+          reportError(error);
+        }
+      };
+
       try {
         map = L.map('map', {
           center: [8.9524, -79.5354],
@@ -696,6 +718,24 @@ interface CoordenadasUsuario {
   accuracy: number;
 }
 
+function esRestaurante(categoria: string): boolean {
+  const nombre = (categoria || '').toLowerCase();
+  return nombre.includes('restaur') || nombre.includes('gastronom') || nombre.includes('comida') || nombre.includes('cafeter');
+}
+
+function aplicarFiltro(puntos: PuntoMapa[], filtro: string): PuntoMapa[] {
+  switch (filtro) {
+    case 'lugares':
+      return puntos.filter(p => p.tipo === 'lugar');
+    case 'restaurantes':
+      return puntos.filter(p => p.tipo === 'negocio' && esRestaurante(p.categoria.nombre));
+    case 'tiendas':
+      return puntos.filter(p => p.tipo === 'negocio' && !esRestaurante(p.categoria.nombre));
+    default:
+      return puntos;
+  }
+}
+
 export default function MapaWebView({ onLugarPress, onNegocioPress }: Props) {
   const [isDark, setIsDark] = useState(false);
   const ref = useRef<WebView>(null);
@@ -714,6 +754,13 @@ export default function MapaWebView({ onLugarPress, onNegocioPress }: Props) {
   const [offline, setOffline] = useState(false);
   const [ultimaConsulta, setUltimaConsulta] = useState<{ lat: number; lng: number } | null>(null);
   const [errorApi, setErrorApi] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<PuntoMapa[]>([]);
+  const [modoBusqueda, setModoBusqueda] = useState(false);
+  const [buscando, setBuscando] = useState(false);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [filtroActivo, setFiltroActivo] = useState<'todos' | 'lugares' | 'restaurantes' | 'tiendas'>('todos');
+  const puntosBaseRef = useRef<PuntoMapa[]>([]);
 
   const inyectar = useCallback((script: string) => {
     ref.current?.injectJavaScript(script + '\ntrue;');
@@ -734,6 +781,16 @@ export default function MapaWebView({ onLugarPress, onNegocioPress }: Props) {
       inyectar(`window.cargarMarcadores(${JSON.stringify(payload)});`);
     },
     [inyectar]
+  );
+
+  const actualizarMapaConFiltro = useCallback(
+    (puntos: PuntoMapa[]) => {
+      puntosBaseRef.current = puntos;
+      const filtrados = aplicarFiltro(puntos, filtroActivo);
+      enviarLugaresAlMapa(filtrados);
+      setSitiosCercanos(filtrados.length);
+    },
+    [enviarLugaresAlMapa, filtroActivo]
   );
 
   const handleMessage = useCallback(
@@ -851,8 +908,7 @@ export default function MapaWebView({ onLugarPress, onNegocioPress }: Props) {
         ]);
         const puntos = combinarPuntosCercanos(lugares, negocios);
         ultimosPuntosRef.current = puntos; // guardar caché
-        enviarLugaresAlMapa(puntos);
-        setSitiosCercanos(puntos.length);
+        actualizarMapaConFiltro(puntos);
         setUltimaConsulta({ lat: coords.lat, lng: coords.lng });
         primeraConsultaRealizadaRef.current = true;
         // reconexión exitosa
@@ -863,8 +919,7 @@ export default function MapaWebView({ onLugarPress, onNegocioPress }: Props) {
           setOffline(true);
           // mantener los marcadores del último fetch exitoso
           if (ultimosPuntosRef.current.length > 0) {
-            enviarLugaresAlMapa(ultimosPuntosRef.current);
-            setSitiosCercanos(ultimosPuntosRef.current.length);
+            actualizarMapaConFiltro(ultimosPuntosRef.current);
           }
         } else {
           // error del servidor — mostrar toast temporal
@@ -876,8 +931,50 @@ export default function MapaWebView({ onLugarPress, onNegocioPress }: Props) {
         setCargandoSitios(false);
       }
     },
-    [coordenadas, enviarLugaresAlMapa]
+    [coordenadas, actualizarMapaConFiltro]
   );
+
+  const buscarSitiosPorTexto = useCallback(
+    async (query: string) => {
+      if (!query.trim()) {
+        setModoBusqueda(false);
+        setSearchResults([]);
+        if (ultimosPuntosRef.current.length > 0) {
+          actualizarMapaConFiltro(ultimosPuntosRef.current);
+        }
+        return;
+      }
+
+      setBuscando(true);
+      try {
+        const [lugares, negocios] = await Promise.all([
+          lugaresService.buscarLugares(query.trim()),
+          negociosService.buscarNegocios(query.trim()),
+        ]);
+        const puntos = combinarPuntosCercanos(lugares, negocios);
+        setSearchResults(puntos);
+        setModoBusqueda(true);
+        actualizarMapaConFiltro(puntos);
+        inyectar(`window.ajustarVistaParaResultados(${JSON.stringify(JSON.stringify(puntos))});`);
+      } catch (error: any) {
+        const msg = error?.response?.data?.message || 'Error al buscar';
+        setErrorApi(msg);
+      } finally {
+        setBuscando(false);
+      }
+    },
+    [actualizarMapaConFiltro, inyectar]
+  );
+
+  useEffect(() => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => {
+      buscarSitiosPorTexto(searchQuery);
+    }, 400);
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+    };
+  }, [searchQuery, buscarSitiosPorTexto]);
 
   useEffect(() => {
     if (!mapaListo) return;
@@ -931,14 +1028,43 @@ export default function MapaWebView({ onLugarPress, onNegocioPress }: Props) {
   }, [isDark, mapaListo, inyectar]);
 
   useEffect(() => {
+    if (puntosBaseRef.current.length > 0) {
+      const filtrados = aplicarFiltro(puntosBaseRef.current, filtroActivo);
+      enviarLugaresAlMapa(filtrados);
+      setSitiosCercanos(filtrados.length);
+    }
+  }, [filtroActivo, enviarLugaresAlMapa]);
+
+  useEffect(() => {
     if (!errorApi) return;
     const t = setTimeout(() => setErrorApi(null), 3000);
     return () => clearTimeout(t);
   }, [errorApi]);
 
+  const limpiarBusqueda = useCallback(() => {
+    setSearchQuery('');
+    setModoBusqueda(false);
+    setSearchResults([]);
+    if (ultimosPuntosRef.current.length > 0) {
+      actualizarMapaConFiltro(ultimosPuntosRef.current);
+    }
+  }, [actualizarMapaConFiltro]);
+
   return (
     <View style={[styles.contenedor, isDark && { backgroundColor: '#111827' }]}>
       {permiso === 'denegado' && <BannerSinPermiso isDark={isDark} />}
+      <BuscadorSuperior
+        value={searchQuery}
+        onChange={setSearchQuery}
+        onClear={limpiarBusqueda}
+        isDark={isDark}
+        buscando={buscando}
+      />
+      <FiltroChips
+        activo={filtroActivo}
+        onChange={setFiltroActivo}
+        isDark={isDark}
+      />
       <WebView
         ref={ref}
         source={{ html: MAPA_HTML }}
@@ -978,14 +1104,108 @@ export default function MapaWebView({ onLugarPress, onNegocioPress }: Props) {
       <PanelInferior
         onCentrar={() => inyectar('window.centrarEnUsuario();')}
         onRadar={() => consultarSitiosCercanos(coordenadasRef.current)}
-        sitiosCercanos={sitiosCercanos}
+        cantidad={sitiosCercanos}
         isDark={isDark}
         tienGps={coordenadas !== null}
+        modoBusqueda={modoBusqueda}
+        filtroActivo={filtroActivo}
       />
     </View>
   );
 }
 
+
+function BuscadorSuperior({
+  value,
+  onChange,
+  onClear,
+  isDark,
+  buscando,
+}: {
+  value: string;
+  onChange: (text: string) => void;
+  onClear: () => void;
+  isDark?: boolean;
+  buscando?: boolean;
+}) {
+  return (
+    <View style={[styles.buscadorContenedor, isDark && { backgroundColor: 'rgba(31,41,55,0.95)' }]}>
+      <Ionicons name="search-outline" size={18} color={isDark ? '#9AA0A6' : '#5F6368'} style={styles.buscadorIcono} />
+      <TextInput
+        style={[styles.buscadorInput, isDark && { color: '#E8EAED', backgroundColor: 'transparent' }]}
+        placeholder="Buscar sitios tur\u00edsticos o negocios..."
+        placeholderTextColor={isDark ? '#6B7280' : '#9AA0A6'}
+        value={value}
+        onChangeText={onChange}
+        returnKeyType="search"
+        autoCorrect={false}
+        autoCapitalize="none"
+      />
+      {buscando && (
+        <ActivityIndicator size="small" color="#1A73E8" style={styles.buscadorLoading} />
+      )}
+      {value.length > 0 && !buscando && (
+        <TouchableOpacity onPress={onClear} style={styles.buscadorClear} activeOpacity={0.7}>
+          <Ionicons name="close-circle" size={18} color={isDark ? '#9AA0A6' : '#5F6368'} />
+        </TouchableOpacity>
+      )}
+    </View>
+  );
+}
+
+const FILTROS: { clave: 'todos' | 'lugares' | 'restaurantes' | 'tiendas'; label: string; icono: string }[] = [
+  { clave: 'todos', label: 'Todos', icono: 'apps-outline' },
+  { clave: 'lugares', label: 'Sitios', icono: 'landmark-outline' },
+  { clave: 'restaurantes', label: 'Restaurantes', icono: 'restaurant-outline' },
+  { clave: 'tiendas', label: 'Tiendas', icono: 'storefront-outline' },
+];
+
+function FiltroChips({
+  activo,
+  onChange,
+  isDark,
+}: {
+  activo: string;
+  onChange: (filtro: 'todos' | 'lugares' | 'restaurantes' | 'tiendas') => void;
+  isDark?: boolean;
+}) {
+  return (
+    <View style={[styles.filtroContenedor, isDark && { backgroundColor: 'transparent' }]}>
+      {FILTROS.map((f) => {
+        const selected = activo === f.clave;
+        return (
+          <TouchableOpacity
+            key={f.clave}
+            style={[
+              styles.filtroChip,
+              selected && styles.filtroChipActivo,
+              isDark && !selected && { backgroundColor: 'rgba(255,255,255,0.08)' },
+              isDark && selected && { backgroundColor: '#1A73E8' },
+            ]}
+            onPress={() => onChange(f.clave)}
+            activeOpacity={0.7}
+          >
+            <Ionicons
+              name={f.icono as any}
+              size={14}
+              color={selected ? '#fff' : isDark ? '#9AA0A6' : '#5F6368'}
+              style={styles.filtroChipIcono}
+            />
+            <Text
+              style={[
+                styles.filtroChipTexto,
+                selected && styles.filtroChipTextoActivo,
+                isDark && !selected && { color: '#D1D5DB' },
+              ]}
+            >
+              {f.label}
+            </Text>
+          </TouchableOpacity>
+        );
+      })}
+    </View>
+  );
+}
 
 function ZoomControls({ onZoomIn, onZoomOut, isDark }: { onZoomIn: () => void; onZoomOut: () => void; isDark?: boolean }) {
   return (
@@ -1079,18 +1299,29 @@ function BadgePosicion({ coordenadas, isDark }: { coordenadas: CoordenadasUsuari
   );
 }
 
+const ETIQUETA_FILTRO: Record<string, string> = {
+  todos: 'Todos los sitios',
+  lugares: 'Sitios tur\u00edsticos',
+  restaurantes: 'Restaurantes',
+  tiendas: 'Tiendas',
+};
+
 function PanelInferior({
   onCentrar,
   onRadar,
-  sitiosCercanos,
+  cantidad,
   isDark,
   tienGps,
+  modoBusqueda,
+  filtroActivo,
 }: {
   onCentrar: () => void;
   onRadar: () => void;
-  sitiosCercanos: number;
+  cantidad: number;
   isDark?: boolean;
   tienGps?: boolean;
+  modoBusqueda?: boolean;
+  filtroActivo?: string;
 }) {
   return (
     <View style={[
@@ -1113,19 +1344,19 @@ function PanelInferior({
 
         {/* Pill unificada: n\u00FAmero grande | l\u00EDnea | texto */}
         <LinearGradient
-          colors={['#1A73E8', '#1558B0']}
+          colors={modoBusqueda ? ['#E8A838', '#D4892F'] : ['#1A73E8', '#1558B0']}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 0 }}
           style={styles.infoPill}
         >
-          <Text style={styles.infoNumero}>{sitiosCercanos}</Text>
+          <Text style={styles.infoNumero}>{cantidad}</Text>
           <View style={styles.infoSeparador} />
           <View style={styles.infoTextos}>
             <Text style={styles.infoLabel}>
-              {sitiosCercanos === 1 ? 'sitio cercano' : 'sitios cercanos'}
+              {cantidad === 1 ? (modoBusqueda ? 'resultado' : 'sitio cercano') : (modoBusqueda ? 'resultados' : 'sitios cercanos')}
             </Text>
             <Text style={styles.infoSubLabel}>
-              {'Radio: '}{(RADIO_BUSQUEDA / 1000).toFixed(1)}{' km'}
+              {modoBusqueda ? 'B\u00fasqueda activa' : (ETIQUETA_FILTRO[filtroActivo || 'todos'] || 'Todos los sitios')}
             </Text>
           </View>
         </LinearGradient>
@@ -1444,6 +1675,83 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 12,
     fontWeight: '600',
+  },
+
+  // ── Buscador superior ──────────────────────────────────────
+  buscadorContenedor: {
+    position: 'absolute',
+    top: 14,
+    left: 16,
+    right: 16,
+    zIndex: 25,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255,255,255,0.96)',
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    height: 46,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.12,
+    shadowRadius: 16,
+    elevation: 8,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(0,0,0,0.06)',
+  },
+  buscadorIcono: {
+    marginRight: 8,
+  },
+  buscadorInput: {
+    flex: 1,
+    fontSize: 15,
+    color: '#202124',
+    fontWeight: '500',
+    paddingVertical: 0,
+  },
+  buscadorLoading: {
+    marginLeft: 4,
+  },
+  buscadorClear: {
+    marginLeft: 4,
+    padding: 4,
+  },
+
+  // ── Filtro chips ────────────────────────────────────────────
+  filtroContenedor: {
+    position: 'absolute',
+    top: 68,
+    left: 16,
+    right: 16,
+    zIndex: 24,
+    flexDirection: 'row',
+    gap: 8,
+  },
+  filtroChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255,255,255,0.92)',
+    borderRadius: 20,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  filtroChipActivo: {
+    backgroundColor: '#1A73E8',
+  },
+  filtroChipIcono: {
+    marginRight: 5,
+  },
+  filtroChipTexto: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#5F6368',
+  },
+  filtroChipTextoActivo: {
+    color: '#fff',
   },
 
   // ── Panel inferior flotante estilo Pokémon GO ────────────────

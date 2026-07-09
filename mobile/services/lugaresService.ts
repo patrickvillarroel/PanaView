@@ -2,6 +2,17 @@ import api from './api';
 import { Lugar, ApiResponse } from '../types';
 
 class LugaresService {
+  async buscarLugares(q: string): Promise<Lugar[]> {
+    try {
+      const response = await api.get<ApiResponse<Lugar[]>>('/lugares/buscar', {
+        params: { q },
+      });
+      return response.data.data || [];
+    } catch (error: any) {
+      throw error;
+    }
+  }
+
   async getLugaresCercanos(
     lat: number,
     lng: number,

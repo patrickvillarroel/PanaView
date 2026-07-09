@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const authMiddleware = require('../middlewares/authMiddleware');
 const roleMiddleware = require('../middlewares/roleMiddleware');
-const { getCategoriasNegocio, getMisNegocios, getNegociosCercanos, getAllNegocios, getNegocioById, createNegocio, updateNegocio, verifyNegocio, deleteNegocio } = require('../controllers/negociosController');
+const { getCategoriasNegocio, getMisNegocios, getNegociosCercanos, getAllNegocios, getNegocioById, createNegocio, updateNegocio, verifyNegocio, deleteNegocio, buscarNegocios } = require('../controllers/negociosController');
 
 /**
  * @swagger
@@ -55,6 +55,9 @@ router.get('/mis-negocios', (req, res, next) => {
   console.log('[ROUTE] /mis-negocios hit');
   next();
 }, getMisNegocios);
+
+// Buscar negocios por texto libre (debe ir antes de /:id)
+router.get('/buscar', buscarNegocios);
 
 /**
  * @swagger

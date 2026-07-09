@@ -18,6 +18,11 @@ module.exports = (sequelize, DataTypes) => {
         len: [2, 100],
       },
     },
+    google_id: {
+      type: DataTypes.STRING(255),
+      allowNull: true,
+      unique: true,
+    },
     email: {
       type: DataTypes.STRING(150),
       allowNull: false,
@@ -28,7 +33,7 @@ module.exports = (sequelize, DataTypes) => {
     },
     password_hash: {
       type: DataTypes.STRING(255),
-      allowNull: false,
+      allowNull: true,
     },
     foto_url: {
       type: DataTypes.STRING(500),
