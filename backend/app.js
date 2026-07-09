@@ -1,5 +1,6 @@
 require('dotenv').config();
 const express = require('express');
+const helmet = require('helmet');
 const cors = require('cors');
 const path = require('path');
 const rateLimit = require('express-rate-limit');
@@ -32,6 +33,9 @@ app.post(
 
 // Middleware
 app.use(express.json());
+
+// Seguridad: cabeceras HTTP
+app.use(helmet());
 
 // CORS: permitir solo orígenes específicos
 const corsOrigins = process.env.CORS_ORIGINS
