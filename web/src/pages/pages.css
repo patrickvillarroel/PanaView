@@ -726,6 +726,109 @@
   background: rgb(185, 28, 28);
 }
 
+/* ---------- Galería de imágenes (GaleriaImagenes) ---------- */
+.galeria-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 10px;
+}
+.galeria-item {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.galeria-item--ocupado {
+  opacity: 0.6;
+}
+.galeria-item-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.galeria-item-badge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: rgba(15, 30, 49, 0.75);
+  color: #fbbf24;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 3px 7px;
+  border-radius: 999px;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+.galeria-item-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 30, 49, 0.45);
+  opacity: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: opacity 0.15s;
+}
+.galeria-item:hover .galeria-item-overlay {
+  opacity: 1;
+}
+.galeria-item-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: none;
+  background: #fff;
+  color: var(--brand-700);
+  cursor: pointer;
+  transition: background 0.13s;
+}
+.galeria-item-btn:hover {
+  background: var(--brand-50);
+}
+.galeria-item-btn--danger {
+  background: rgba(220, 38, 38, 0.85);
+  color: #fff;
+}
+.galeria-item-btn--danger:hover {
+  background: rgb(185, 28, 28);
+}
+.galeria-item-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.galeria-add-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  aspect-ratio: 1;
+  border-radius: 10px;
+  border: 2px dashed var(--border-strong);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+  font-family: inherit;
+}
+.galeria-add-tile:hover {
+  border-color: var(--brand-400);
+  background: var(--brand-50);
+  color: var(--brand-700);
+}
+
 /* Responsive — solicitudes panel */
 @media (max-width: 880px) {
   .sol-layout {
