@@ -3,6 +3,38 @@ const { Op } = require('sequelize');
 const { v4: uuidv4 } = require('uuid');
 const { success, error } = require('../utils/responseHelper');
 
+// ─── Helpers: validez por fecha (solo día, sin hora) ─────────────────────────
+
+// Normaliza un valor de fecha (string 'YYYY-MM-DD'/ISO o Date de la BD) a
+// 'YYYY-MM-DD'. Para strings toma los primeros 10 chars (exacto para el input
+// del formulario); para objetos Date usa las partes locales.
+function fechaAYMD(fecha) {
+  if (!fecha) return null;
+  if (typeof fecha === 'string') return fecha.slice(0, 10);
+  const d = new Date(fecha);
+  if (isNaN(d.getTime())) return null;
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function hoyYMD() {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+// Una promoción está vencida si su día de validez ya pasó (sigue válida durante
+// todo ese día). Sin fecha_validez => nunca vence.
+function promocionVencida(fechaValidez) {
+  const ymd = fechaAYMD(fechaValidez);
+  if (!ymd) return false;
+  return ymd < hoyYMD();
+}
+
 // ─── Helper: obtener o crear ciclo activo ────────────────────────────────────
 
 async function getOrCreateCicloActivo(negocioId, tipoCiclo) {
@@ -54,8 +86,22 @@ exports.getOrCreateCicloActivo = getOrCreateCicloActivo;
 exports.listarPromociones = async (req, res, next) => {
   try {
     const { negocioId } = req.params;
+    // Por defecto se ocultan las promociones vencidas (para la app). El panel
+    // admin pasa ?incluirVencidas=1 para verlas y marcarlas.
+    const incluirVencidas = req.query.incluirVencidas === '1' || req.query.incluirVencidas === 'true';
+
+    const where = { negocio_id: negocioId, activo: true };
+    if (!incluirVencidas) {
+      const inicioHoy = new Date();
+      inicioHoy.setHours(0, 0, 0, 0);
+      where[Op.or] = [
+        { fecha_validez: null },
+        { fecha_validez: { [Op.gte]: inicioHoy } },
+      ];
+    }
+
     const promociones = await Promocion.findAll({
-      where: { negocio_id: negocioId, activo: true },
+      where,
       include: [
         {
           model: ImagenPromocion,
@@ -64,7 +110,14 @@ exports.listarPromociones = async (req, res, next) => {
         },
       ],
     });
-    return success(res, promociones);
+
+    // Adjunta `vencida` para que el admin pueda marcarlas.
+    const data = promociones.map((p) => ({
+      ...p.toJSON(),
+      vencida: promocionVencida(p.fecha_validez),
+    }));
+
+    return success(res, data);
   } catch (err) {
     next(err);
   }
@@ -82,6 +135,11 @@ exports.crearPromocion = async (req, res, next) => {
     }
 
     const { nombre, descripcion, precio, fecha_validez } = req.body;
+
+    if (fecha_validez && promocionVencida(fecha_validez)) {
+      return error(res, 'La fecha de validez no puede ser anterior a hoy', 400);
+    }
+
     const nueva = await Promocion.create({
       negocio_id: negocioId,
       nombre,
@@ -130,6 +188,11 @@ exports.actualizarPromocion = async (req, res, next) => {
     }
 
     const { nombre, descripcion, precio, fecha_validez } = req.body;
+
+    if (fecha_validez && promocionVencida(fecha_validez)) {
+      return error(res, 'La fecha de validez no puede ser anterior a hoy', 400);
+    }
+
     await promocion.update({
       nombre: nombre ?? promocion.nombre,
       descripcion: descripcion ?? promocion.descripcion,
@@ -170,6 +233,7 @@ exports.redeemById = async (req, res, next) => {
       include: [{ model: Negocio, as: 'negocio', attributes: ['id', 'comision_porcentaje', 'tipo_ciclo'] }],
     });
     if (!promo || !promo.activo) return error(res, 'Promoción no disponible', 404);
+    if (promocionVencida(promo.fecha_validez)) return error(res, 'Promoción vencida', 410);
 
     const negocio = promo.negocio;
     const comisionPct = parseFloat(negocio?.comision_porcentaje) || 10;
@@ -210,7 +274,8 @@ exports.redeemByQR = async (req, res, next) => {
     const promo = await Promocion.findByPk(promoId, {
       include: [{ model: Negocio, as: 'negocio', attributes: ['id', 'comision_porcentaje', 'tipo_ciclo'] }],
     });
-    if (!promo || !promo.activo) return error(res, 'Promoción no disponible o expirada', 404);
+    if (!promo || !promo.activo) return error(res, 'Promoción no disponible', 404);
+    if (promocionVencida(promo.fecha_validez)) return error(res, 'Promoción vencida', 410);
 
     const existente = await CompraPromocion.findOne({
       where: { promocion_id: promoId, usuario_id: usuarioId },

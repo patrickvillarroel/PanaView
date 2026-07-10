@@ -30,6 +30,8 @@ export default function EditarPerfilScreen() {
 
   const [nombre, setNombre] = useState('');
   const [fotoUrl, setFotoUrl] = useState('');
+  // Foto elegida pero aún sin confirmar (se sube solo al pulsar "Aceptar y cambiar").
+  const [fotoPendiente, setFotoPendiente] = useState<string | null>(null);
   const [subiendoFoto, setSubiendoFoto] = useState(false);
   const [guardando, setGuardando] = useState(false);
 
@@ -45,22 +47,27 @@ export default function EditarPerfilScreen() {
       return;
     }
 
+    // Sin recorte nativo (allowsEditing): en algunos Android su botón de
+    // confirmar no aparece y el usuario queda atascado. La confirmación se hace
+    // dentro de la app con "Aceptar y cambiar".
     const resultado = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
       quality: 0.8,
-      allowsEditing: true,
-      aspect: [1, 1],
     });
 
     if (resultado.canceled) return;
 
-    const uri = resultado.assets[0].uri;
-    if (!usuario?.id) return;
+    // Guardar como pendiente: se muestra en la vista previa y se sube al confirmar.
+    setFotoPendiente(resultado.assets[0].uri);
+  };
 
+  const confirmarFoto = async () => {
+    if (!fotoPendiente || !usuario?.id) return;
     try {
       setSubiendoFoto(true);
-      const data = await imagenesUsuarioService.subirImagen(usuario.id, uri);
+      const data = await imagenesUsuarioService.subirImagen(usuario.id, fotoPendiente);
       setFotoUrl(data.foto_url);
+      setFotoPendiente(null);
     } catch (error: any) {
       Alert.alert('Error', error.message || 'No se pudo subir la foto');
     } finally {
@@ -68,8 +75,13 @@ export default function EditarPerfilScreen() {
     }
   };
 
+  const cancelarFotoPendiente = () => {
+    setFotoPendiente(null);
+  };
+
   const quitarFoto = () => {
     setFotoUrl('');
+    setFotoPendiente(null);
   };
 
   const handleGuardar = async () => {
@@ -137,7 +149,9 @@ export default function EditarPerfilScreen() {
 
         <View style={styles.hero}>
           <TouchableOpacity style={styles.avatarWrap} onPress={seleccionarFoto} disabled={subiendoFoto}>
-            {fotoUrl ? (
+            {fotoPendiente ? (
+              <Image source={{ uri: fotoPendiente }} style={styles.avatar} />
+            ) : fotoUrl ? (
               <Image source={{ uri: fotoUrl.startsWith('/uploads/') ? `${BASE_URL}${fotoUrl}` : fotoUrl }} style={styles.avatar} />
             ) : (
               <LinearGradient colors={[COLORES.secundario, COLORES.primario]} style={styles.avatar}>
@@ -165,23 +179,56 @@ export default function EditarPerfilScreen() {
 
           <Text style={styles.label}>Foto de perfil</Text>
 
-          <TouchableOpacity style={styles.botonGaleria} onPress={seleccionarFoto} disabled={subiendoFoto}>
-            <Ionicons name="images-outline" size={18} color={COLORES.primario} />
-            <Text style={styles.botonGaleriaTexto}>
-              {subiendoFoto ? 'Subiendo foto...' : fotoUrl ? 'Cambiar foto' : 'Seleccionar foto'}
-            </Text>
-          </TouchableOpacity>
+          {fotoPendiente ? (
+            <>
+              <TouchableOpacity
+                style={styles.botonPrimario}
+                onPress={confirmarFoto}
+                disabled={subiendoFoto}
+              >
+                <Text style={styles.botonPrimarioTexto}>
+                  {subiendoFoto ? 'Subiendo foto...' : 'Aceptar y cambiar'}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.botonGaleria}
+                onPress={cancelarFotoPendiente}
+                disabled={subiendoFoto}
+              >
+                <Ionicons name="close" size={18} color={COLORES.primario} />
+                <Text style={styles.botonGaleriaTexto}>Cancelar</Text>
+              </TouchableOpacity>
+            </>
+          ) : (
+            <>
+              <TouchableOpacity style={styles.botonGaleria} onPress={seleccionarFoto} disabled={subiendoFoto}>
+                <Ionicons name="images-outline" size={18} color={COLORES.primario} />
+                <Text style={styles.botonGaleriaTexto}>
+                  {fotoUrl ? 'Cambiar foto' : 'Seleccionar foto'}
+                </Text>
+              </TouchableOpacity>
 
-          {fotoUrl ? (
-            <TouchableOpacity style={styles.botonQuitar} onPress={quitarFoto}>
-              <Ionicons name="trash-outline" size={16} color="#E53935" />
-              <Text style={styles.botonQuitarTexto}>Quitar foto</Text>
-            </TouchableOpacity>
-          ) : null}
+              {fotoUrl ? (
+                <TouchableOpacity style={styles.botonQuitar} onPress={quitarFoto}>
+                  <Ionicons name="trash-outline" size={16} color="#E53935" />
+                  <Text style={styles.botonQuitarTexto}>Quitar foto</Text>
+                </TouchableOpacity>
+              ) : null}
+            </>
+          )}
 
-          <TouchableOpacity style={styles.botonPrimario} onPress={handleGuardar}>
+          <TouchableOpacity
+            style={[styles.botonPrimario, fotoPendiente ? { opacity: 0.5 } : null]}
+            onPress={handleGuardar}
+            disabled={!!fotoPendiente || subiendoFoto}
+          >
             <Text style={styles.botonPrimarioTexto}>Guardar cambios</Text>
           </TouchableOpacity>
+          {fotoPendiente ? (
+            <Text style={styles.ayudaPendiente}>
+              Confirma o cancela la foto antes de guardar.
+            </Text>
+          ) : null}
         </View>
       </ScrollView>
 
@@ -331,5 +378,11 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 15,
     fontWeight: '700',
+  },
+  ayudaPendiente: {
+    fontSize: 12,
+    color: COLORES.textoBorrado,
+    textAlign: 'center',
+    marginTop: 2,
   },
 });

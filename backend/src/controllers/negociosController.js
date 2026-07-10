@@ -198,7 +198,7 @@ async function getAllNegocios(req, res, next) {
         {
           model: ImagenNegocio,
           as: 'imagenes',
-          attributes: ['url', 'es_portada', 'orden'],
+          attributes: ['id', 'url', 'es_portada', 'orden'],
         },
         {
           model: Usuario,
@@ -307,7 +307,7 @@ async function getMisNegocios(req, res, next) {
 // Crear negocio (cualquier usuario autenticado)
 async function createNegocio(req, res, next) {
   try {
-    const { nombre, descripcion, latitud, longitud, direccion, telefono, whatsapp, horario, sitio_web, categoria_id, categoria, verificado, imagen_portada } = req.body;
+    const { nombre, descripcion, latitud, longitud, direccion, telefono, whatsapp, horario, sitio_web, categoria_id, categoria, verificado, imagen_portada, propietario_id } = req.body;
 
     const resolvedCategoriaId = categoria_id || categoria?.id;
 
@@ -315,8 +315,21 @@ async function createNegocio(req, res, next) {
       return error(res, 'Faltan campos requeridos', 400);
     }
 
-    // Un propietario solo puede tener un negocio registrado
-    if (req.user.rol !== 'admin') {
+    // Determinar el dueño del negocio. Un admin puede asignarlo explícitamente
+    // eligiendo un usuario propietario (rol negocio); cualquier otro usuario
+    // solo puede registrarse a sí mismo como dueño.
+    let ownerId = req.user.id;
+    if (req.user.rol === 'admin') {
+      if (!propietario_id) {
+        return error(res, 'Debes seleccionar el dueño del negocio', 400);
+      }
+      const propietario = await Usuario.findByPk(propietario_id);
+      if (!propietario || propietario.rol_id !== 2) {
+        return error(res, 'El dueño seleccionado no es un propietario válido', 400);
+      }
+      ownerId = propietario_id;
+    } else {
+      // Un propietario solo puede tener un negocio registrado
       const negocioExistente = await Negocio.findOne({ where: { propietario_id: req.user.id } });
       if (negocioExistente) {
         return error(res, 'Ya tienes un negocio registrado. Solo se permite uno por propietario.', 400);
@@ -336,7 +349,7 @@ async function createNegocio(req, res, next) {
       categoria_id: resolvedCategoriaId,
       // Un admin puede crear el negocio ya verificado; un propietario entra como pendiente
       verificado: req.user.rol === 'admin' ? Boolean(verificado) : false,
-      propietario_id: req.user.id,
+      propietario_id: ownerId,
     });
 
     await upsertPortadaNegocio(negocio.id, imagen_portada);
@@ -357,11 +370,27 @@ async function createNegocio(req, res, next) {
 async function updateNegocio(req, res, next) {
   try {
     const { id } = req.params;
-    const { nombre, descripcion, latitud, longitud, direccion, telefono, whatsapp, horario, sitio_web, categoria_id, imagen_portada } = req.body;
+    const { nombre, descripcion, latitud, longitud, direccion, telefono, whatsapp, horario, sitio_web, categoria_id, imagen_portada, propietario_id } = req.body;
 
     const negocio = await Negocio.findByPk(id);
     if (!negocio) {
       return error(res, 'Negocio no encontrado', 404);
+    }
+
+    // Solo el admin o el propietario del negocio pueden editarlo.
+    const esAdmin = req.user?.rol === 'admin';
+    if (!esAdmin && negocio.propietario_id !== req.user?.id) {
+      return error(res, 'No tienes permisos para editar este negocio', 403);
+    }
+
+    // La reasignación de dueño es exclusiva del admin.
+    let ownerId = negocio.propietario_id;
+    if (esAdmin && propietario_id !== undefined && propietario_id !== null && propietario_id !== '') {
+      const propietario = await Usuario.findByPk(propietario_id);
+      if (!propietario || propietario.rol_id !== 2) {
+        return error(res, 'El dueño seleccionado no es un propietario válido', 400);
+      }
+      ownerId = propietario_id;
     }
 
     await negocio.update({
@@ -375,6 +404,7 @@ async function updateNegocio(req, res, next) {
       horario: horario ?? negocio.horario,
       sitio_web: sitio_web ?? negocio.sitio_web,
       categoria_id: categoria_id ?? negocio.categoria_id,
+      propietario_id: ownerId,
     });
 
     await upsertPortadaNegocio(negocio.id, imagen_portada);

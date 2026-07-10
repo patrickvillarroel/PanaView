@@ -1,5 +1,5 @@
 import api from '../api/client';
-import type { ApiResponse, Categoria, Negocio } from '../types';
+import type { ApiResponse, Categoria, Imagen, Negocio } from '../types';
 
 export interface NegocioPayload {
   nombre: string;
@@ -14,6 +14,7 @@ export interface NegocioPayload {
   categoria_id: number;
   verificado?: boolean;
   imagen_portada?: string;
+  propietario_id?: string;
 }
 
 export const negociosService = {
@@ -49,12 +50,26 @@ export const negociosService = {
     await api.delete(`/negocios/${id}`);
   },
 
-  async uploadImage(negocioId: string, file: File): Promise<void> {
+  async uploadImage(
+    negocioId: string,
+    file: File,
+    opts: { esPortada?: boolean; orden?: number } = {},
+  ): Promise<Imagen> {
     const body = new FormData();
     body.append('imagen', file);
-    body.append('es_portada', 'true');
-    await api.post(`/imagenes-negocio/${negocioId}`, body, {
+    body.append('es_portada', opts.esPortada ? 'true' : 'false');
+    if (opts.orden != null) body.append('orden', String(opts.orden));
+    const res = await api.post<ApiResponse<Imagen>>(`/imagenes-negocio/${negocioId}`, body, {
       headers: { 'Content-Type': 'multipart/form-data' },
     });
+    return res.data.data!;
+  },
+
+  async deleteImage(negocioId: string, imagenId: number): Promise<void> {
+    await api.delete(`/imagenes-negocio/${negocioId}/${imagenId}`);
+  },
+
+  async setPortada(negocioId: string, imagenId: number): Promise<void> {
+    await api.patch(`/imagenes-negocio/${negocioId}/${imagenId}`);
   },
 };

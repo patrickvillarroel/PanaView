@@ -118,6 +118,49 @@ router.post('/:negocioId', upload.single('imagen'), compressImage, async (req, r
 /**
  * @swagger
  * /api/imagenes-negocio/{negocioId}/{imagenId}:
+ *   patch:
+ *     summary: Marcar una imagen como portada del negocio
+ *     tags: [ImagenesNegocio]
+ *     parameters:
+ *       - in: path
+ *         name: negocioId
+ *         required: true
+ *         schema:
+ *           type: string
+ *       - in: path
+ *         name: imagenId
+ *         required: true
+ *         schema:
+ *           type: integer
+ *     responses:
+ *       200:
+ *         description: Imagen marcada como portada
+ *       404:
+ *         description: Imagen no encontrada
+ */
+router.patch('/:negocioId/:imagenId', async (req, res, next) => {
+  try {
+    const { negocioId, imagenId } = req.params;
+
+    const imagen = await ImagenNegocio.findOne({ where: { id: imagenId, negocio_id: negocioId } });
+    if (!imagen) return error(res, 'Imagen no encontrada', 404);
+
+    await ImagenNegocio.update(
+      { es_portada: false },
+      { where: { negocio_id: negocioId, es_portada: true } },
+    );
+    imagen.es_portada = true;
+    await imagen.save();
+
+    return success(res, imagen);
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * @swagger
+ * /api/imagenes-negocio/{negocioId}/{imagenId}:
  *   delete:
  *     summary: Eliminar imagen de un negocio
  *     tags: [ImagenesNegocio]

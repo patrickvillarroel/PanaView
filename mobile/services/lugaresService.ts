@@ -2,10 +2,10 @@ import api from './api';
 import { Lugar, ApiResponse } from '../types';
 
 class LugaresService {
-  async buscarLugares(q: string): Promise<Lugar[]> {
+  async buscarLugares(q: string, categoriaId?: number): Promise<Lugar[]> {
     try {
       const response = await api.get<ApiResponse<Lugar[]>>('/lugares/buscar', {
-        params: { q },
+        params: { q, categoria_id: categoriaId },
       });
       return response.data.data || [];
     } catch (error: any) {
@@ -16,11 +16,12 @@ class LugaresService {
   async getLugaresCercanos(
     lat: number,
     lng: number,
-    radio: number = 500
+    radio: number = 500,
+    categoriaId?: number
   ): Promise<Lugar[]> {
     try {
       const response = await api.get<ApiResponse<Lugar[]>>('/lugares', {
-        params: { lat, lng, radio },
+        params: { lat, lng, radio, categoria_id: categoriaId },
       });
       return response.data.data || [];
     } catch (error: any) {

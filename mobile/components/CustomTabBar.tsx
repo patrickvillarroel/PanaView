@@ -5,6 +5,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { COLORES } from '../constants/config';
 import { useAuth } from '../context/AuthContext';
+import { useIdioma } from '../context/LanguageContext';
+import { TextosApp } from '../constants/i18n';
 
 type IoniconName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -16,11 +18,13 @@ type TabBarNavigation = {
 };
 type CustomTabBarProps = { state: TabBarState; navigation: TabBarNavigation };
 
-const TABS: Record<string, { label: string; activo: IoniconName; inactivo: IoniconName }> = {
-  mapa:      { label: 'Mapa',      activo: 'map',     inactivo: 'map-outline' },
-  explorar:  { label: 'Explorar',  activo: 'compass', inactivo: 'compass-outline' },
-  guardados: { label: 'Guardados', activo: 'heart',   inactivo: 'heart-outline' },
-  perfil:    { label: 'Perfil',    activo: 'person',  inactivo: 'person-outline' },
+type TabKey = 'mapa' | 'explorar' | 'guardados' | 'perfil';
+
+const TABS: Record<string, { activo: IoniconName; inactivo: IoniconName }> = {
+  mapa:      { activo: 'map',     inactivo: 'map-outline' },
+  explorar:  { activo: 'compass', inactivo: 'compass-outline' },
+  guardados: { activo: 'heart',   inactivo: 'heart-outline' },
+  perfil:    { activo: 'person',  inactivo: 'person-outline' },
 };
 
 // ─── Tab item individual con animación ───────────────────────────────────────
@@ -29,10 +33,11 @@ interface TabItemProps {
   route: TabRoute;
   activo: boolean;
   tab: (typeof TABS)[string];
+  label: string;
   onPress: () => void;
 }
 
-function TabItem({ route, activo, tab, onPress }: TabItemProps) {
+function TabItem({ route, activo, tab, label, onPress }: TabItemProps) {
   const escala = useRef(new Animated.Value(activo ? 1 : 0.82)).current;
   const opacidadLabel = useRef(new Animated.Value(activo ? 1 : 0.55)).current;
 
@@ -74,7 +79,7 @@ function TabItem({ route, activo, tab, onPress }: TabItemProps) {
       <Animated.Text
         style={[styles.etiqueta, activo && styles.etiquetaActiva, { opacity: opacidadLabel }]}
       >
-        {tab.label}
+        {label}
       </Animated.Text>
     </Pressable>
   );
@@ -82,10 +87,20 @@ function TabItem({ route, activo, tab, onPress }: TabItemProps) {
 
 // ─── Tab bar principal ────────────────────────────────────────────────────────
 
+function etiquetaTab(t: TextosApp, clave: string): string {
+  switch (clave as TabKey) {
+    case 'explorar': return t.tabs.explorar;
+    case 'guardados': return t.tabs.guardados;
+    case 'perfil': return t.tabs.perfil;
+    default: return t.tabs.mapa;
+  }
+}
+
 export default function CustomTabBar({ state, navigation }: CustomTabBarProps) {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { usuario } = useAuth();
+  const { t } = useIdioma();
   const esNegocio = usuario?.rol === 'negocio';
   const esAdmin = usuario?.rol === 'admin';
   const mostrarEscaner = esNegocio || esAdmin;
@@ -116,6 +131,7 @@ export default function CustomTabBar({ state, navigation }: CustomTabBarProps) {
             route={route}
             activo={activo}
             tab={tab}
+            label={etiquetaTab(t, route.name)}
             onPress={onPress}
           />
         );

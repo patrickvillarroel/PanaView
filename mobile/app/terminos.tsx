@@ -25,14 +25,14 @@ export default function TerminosScreen() {
         showsVerticalScrollIndicator={false}
       >
         <Text style={styles.parrafo}>
-          Bienvenido a PanaRoute. Al acceder y utilizar esta aplicación, aceptas
+          Bienvenido a PanaView. Al acceder y utilizar esta aplicación, aceptas
           cumplir con los siguientes términos y condiciones. Si no estás de
           acuerdo con alguna parte, no debes usar la aplicación.
         </Text>
 
         <Text style={styles.subtitulo}>1. Uso de la aplicación</Text>
         <Text style={styles.parrafo}>
-          PanaRoute es una plataforma diseñada para la exploración de lugares
+          PanaView es una plataforma diseñada para la exploración de lugares
           turísticos y registro de negocios locales. El usuario se compromete a
           utilizar la aplicación de manera responsable y conforme a la ley.
         </Text>

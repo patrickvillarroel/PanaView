@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const authMiddleware = require('../middlewares/authMiddleware');
 const { checkFavorito, toggleFavorito, getFavoritos } = require('../controllers/favoritosNegociosController');
 
 /**
@@ -19,7 +20,7 @@ const { checkFavorito, toggleFavorito, getFavoritos } = require('../controllers/
  *       200:
  *         description: Lista de negocios favoritos
  */
-router.get('/', getFavoritos);
+router.get('/', authMiddleware, getFavoritos);
 
 /**
  * @swagger
@@ -38,7 +39,7 @@ router.get('/', getFavoritos);
  *       200:
  *         description: Estado de favorito
  */
-router.get('/:negocioId/check', checkFavorito);
+router.get('/:negocioId/check', authMiddleware, checkFavorito);
 
 /**
  * @swagger
@@ -59,6 +60,6 @@ router.get('/:negocioId/check', checkFavorito);
  *       201:
  *         description: Agregado a favoritos
  */
-router.post('/:negocioId', toggleFavorito);
+router.post('/:negocioId', authMiddleware, toggleFavorito);
 
 module.exports = router;

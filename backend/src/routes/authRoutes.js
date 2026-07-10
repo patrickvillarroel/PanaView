@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { register, login, googleLogin, me, updateMe } = require('../controllers/authController');
+const { register, login, googleLogin, me, updateMe, logout } = require('../controllers/authController');
 const authMiddleware = require('../middlewares/authMiddleware');
 
 /**
@@ -148,5 +148,21 @@ router.get('/me', authMiddleware, me);
  *         description: Perfil actualizado
  */
 router.put('/me', authMiddleware, updateMe);
+
+/**
+ * @swagger
+ * /api/auth/logout:
+ *   post:
+ *     summary: Cerrar sesión (revoca el token actual)
+ *     tags: [Auth]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Sesión cerrada
+ *       401:
+ *         description: Token no proporcionado o inválido
+ */
+router.post('/logout', authMiddleware, logout);
 
 module.exports = router;

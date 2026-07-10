@@ -4,7 +4,7 @@ import { Platform } from 'react-native';
 const getBaseUrl = (): string => {
   if (Platform.OS === 'android') {
     // Android emulator accede al host mediante 10.0.2.2, real device usa IP local
-    return 'http://192.168.1.202:3000';
+    return 'http://10.217.81.254:3000';
   }
   return 'http://localhost:3000';
 };
@@ -45,7 +45,12 @@ export const ESPACIADO = {
   xxl: 32,
 };
 
-export const GOOGLE_CLIENT_ID = '856950757413-kf19rd0ekl3cda4us7nchl49bmbmvoeu.apps.googleusercontent.com';
+export const GOOGLE_ANDROID_CLIENT_ID = '608701097006-avucdheqpqd1mphvr3e5m7ubcsknahsm.apps.googleusercontent.com';
+export const GOOGLE_WEB_CLIENT_ID = '608701097006-qta1u13cprc8rl1942n4ntn99ip5edj7.apps.googleusercontent.com';
+
+// Desactiva temporalmente el login con Google (usa módulo nativo, no funciona en Expo Go).
+// Vuelve a poner esto en `true` cuando pruebes en un development build.
+export const GOOGLE_LOGIN_ENABLED = false;
 
 export const BORDES = {
   redondeado: 8,

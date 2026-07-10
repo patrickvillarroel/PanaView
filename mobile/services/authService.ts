@@ -101,6 +101,16 @@ class AuthService {
         throw authError;
       }
     }
+
+    // Revoca el token en el backend. Es "mejor esfuerzo": si falla (offline, token
+    // ya vencido, etc.) el logout local debe continuar igual, por eso no se relanza.
+    async logout(): Promise<void> {
+      try {
+        await api.post('/auth/logout');
+      } catch {
+        // Ignorado a propósito: cerrar sesión localmente no debe depender de la red.
+      }
+    }
 }
 
 export default new AuthService();

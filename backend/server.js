@@ -1,6 +1,7 @@
 require('dotenv').config();
 const app = require('./app');
 const sequelize = require('./src/config/db');
+const { iniciarCronFacturacion } = require('./src/jobs/facturacionCron');
 
 const PORT = process.env.PORT || 3000;
 
@@ -23,6 +24,9 @@ async function startServer() {
       console.log(`\n🚀 Servidor PanaRoute ejecutándose en puerto ${PORT}`);
       console.log(`📍 API disponible en http://localhost:${PORT}/api\n`);
     });
+
+    iniciarCronFacturacion();
+    console.log('✓ Cron de facturación programado (diario 3:00 AM)');
   } catch (error) {
     console.error('❌ Error al iniciar el servidor:', error.message);
     process.exit(1);

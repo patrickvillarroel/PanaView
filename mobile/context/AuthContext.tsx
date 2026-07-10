@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState, ReactNode } from
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Usuario, AuthResponse } from '../types';
 import * as SecureStore from 'expo-secure-store';
+import authService from '../services/authService';
 
 interface AuthContextType {
   usuario: Usuario | null;
@@ -75,10 +76,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   async function logout() {
     try {
+      // Revoca el token en el backend antes de borrarlo localmente (best-effort:
+      // authService.logout() nunca lanza, así que un fallo de red no bloquea esto).
+      await authService.logout();
+
       // Limpiar almacenamiento
       await AsyncStorage.removeItem('authToken');
       await AsyncStorage.removeItem('usuario');
-      
+
       setToken(null);
       setUsuario(null);
     } catch (error) {

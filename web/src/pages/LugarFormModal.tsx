@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { ImageOff, MapPin, Upload, X } from 'lucide-react';
+import { MapPin } from 'lucide-react';
 import Modal from '../components/Modal';
 import MapPicker from '../components/MapPicker';
+import GaleriaImagenes, { type GaleriaImagenesHandle } from '../components/GaleriaImagenes';
 import { useToast } from '../components/ToastContext';
 import { lugaresService, type LugarPayload } from '../services/lugaresService';
 import { getApiError } from '../api/client';
 import { CATEGORIAS_LUGAR, type Lugar } from '../types';
-import { portadaUrl } from '../utils/format';
 
 interface Props {
   open: boolean;
@@ -41,8 +41,6 @@ const EMPTY: FormState = {
 
 const NOMINATIM = 'https://nominatim.openstreetmap.org/reverse';
 const URL_RE = /^https?:\/\/.+\..+/;
-const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
-const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 
 export default function LugarFormModal({ open, lugar, onClose, onSaved }: Props) {
   const toast = useToast();
@@ -51,25 +49,14 @@ export default function LugarFormModal({ open, lugar, onClose, onSaved }: Props)
   const [saving, setSaving] = useState(false);
   const [geocoding, setGeocoding] = useState(false);
 
-  const [imageFile, setImageFile] = useState<File | null>(null);
-  const [imagePreview, setImagePreview] = useState<string | null>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
-  const blobUrl = useRef<string | null>(null);
+  const galeriaRef = useRef<GaleriaImagenesHandle>(null);
 
   const editing = !!lugar;
 
   useEffect(() => {
-    if (!open) {
-      if (blobUrl.current) {
-        URL.revokeObjectURL(blobUrl.current);
-        blobUrl.current = null;
-      }
-      return;
-    }
+    if (!open) return;
     setErrors({});
-    setImageFile(null);
     if (lugar) {
-      setImagePreview(portadaUrl(lugar.imagenes) ?? null);
       setForm({
         nombre: lugar.nombre ?? '',
         categoria_id: String(lugar.categoria_id ?? lugar.categoria?.id ?? 1),
@@ -82,7 +69,6 @@ export default function LugarFormModal({ open, lugar, onClose, onSaved }: Props)
         audio_url: lugar.audio_url ?? '',
       });
     } else {
-      setImagePreview(null);
       setForm(EMPTY);
     }
   }, [open, lugar]);
@@ -90,36 +76,6 @@ export default function LugarFormModal({ open, lugar, onClose, onSaved }: Props)
   function set<K extends keyof FormState>(key: K, value: string) {
     setForm((f) => ({ ...f, [key]: value }));
     if (errors[key]) setErrors((e) => ({ ...e, [key]: '' }));
-  }
-
-  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0] ?? null;
-    e.target.value = '';
-    if (!file) return;
-
-    if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
-      toast.error('Formato no válido. Usa JPEG, PNG o WebP');
-      return;
-    }
-    if (file.size > MAX_IMAGE_SIZE) {
-      toast.error('La imagen no puede superar 5 MB');
-      return;
-    }
-
-    if (blobUrl.current) URL.revokeObjectURL(blobUrl.current);
-    const url = URL.createObjectURL(file);
-    blobUrl.current = url;
-    setImageFile(file);
-    setImagePreview(url);
-  }
-
-  function clearImage() {
-    if (blobUrl.current) {
-      URL.revokeObjectURL(blobUrl.current);
-      blobUrl.current = null;
-    }
-    setImageFile(null);
-    setImagePreview(null);
   }
 
   async function handleMapChange(lat: number, lng: number) {
@@ -213,11 +169,11 @@ export default function LugarFormModal({ open, lugar, onClose, onSaved }: Props)
         toast.success('Lugar creado correctamente');
       }
 
-      if (imageFile) {
+      if (galeriaRef.current?.tienePendientes()) {
         try {
-          await lugaresService.uploadImage(savedId, imageFile);
+          await galeriaRef.current.subirPendientes(savedId);
         } catch {
-          toast.error('El lugar se guardó, pero no se pudo subir la imagen');
+          toast.error('El lugar se guardó, pero no se pudieron subir todas las imágenes');
         }
       }
 
@@ -341,43 +297,21 @@ export default function LugarFormModal({ open, lugar, onClose, onSaved }: Props)
           </div>
         </div>
 
-        {/* Imagen de portada */}
+        {/* Imágenes */}
         <div>
-          <label className="label">Imagen de portada</label>
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/jpeg,image/jpg,image/png,image/webp"
-            style={{ display: 'none' }}
-            onChange={handleFileChange}
+          <label className="label">Imágenes</label>
+          <GaleriaImagenes
+            ref={galeriaRef}
+            entidadId={lugar?.id ?? null}
+            imagenesIniciales={lugar?.imagenes ?? []}
+            servicio={{
+              upload: (id, file, opts) =>
+                lugaresService.uploadImage(id, file, { esPortada: opts.esPortada, orden: opts.orden }),
+              eliminar: (id, imagenId) => lugaresService.deleteImage(id, imagenId),
+              marcarPortada: (id, imagenId) => lugaresService.setPortada(id, imagenId),
+            }}
+            onError={(msg) => toast.error(msg)}
           />
-          {imagePreview ? (
-            <div className="img-picker img-picker--preview">
-              <img src={imagePreview} alt="Portada" className="img-picker-img" />
-              <div className="img-picker-overlay">
-                <button
-                  type="button"
-                  className="img-picker-change"
-                  onClick={() => fileRef.current?.click()}
-                >
-                  <Upload size={14} /> Cambiar
-                </button>
-                <button type="button" className="img-picker-remove" onClick={clearImage}>
-                  <X size={14} />
-                </button>
-              </div>
-            </div>
-          ) : (
-            <button
-              type="button"
-              className="img-picker img-picker--empty"
-              onClick={() => fileRef.current?.click()}
-            >
-              <ImageOff size={28} className="img-picker-empty-icon" />
-              <span>Haz clic para subir una imagen</span>
-              <span className="img-picker-hint">JPEG, PNG o WebP · máx. 5 MB</span>
-            </button>
-          )}
         </div>
 
         {/* Mapa de ubicación */}

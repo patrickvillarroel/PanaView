@@ -19,10 +19,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
 import { useAuth } from '../../context/AuthContext';
+import { useIdioma } from '../../context/LanguageContext';
 import { COLORES, BASE_URL } from '../../constants/config';
 import LoadingOverlay from '../../components/LoadingOverlay';
 import FavoritoCard from '../../components/FavoritoCard';
 import MapaSelectorModal from '../../components/MapaSelectorModal';
+import SelectorHorario, { parseHorario, construirHorario } from '../../components/SelectorHorario';
 import authService from '../../services/authService';
 import negociosService from '../../services/negociosService';
 import promocionesService from '../../services/promocionesService';
@@ -36,31 +38,33 @@ const IMAGEN_ROL: Record<string, ReturnType<typeof require>> = {
   admin:   require('../../assets/admin.png'),
 };
 
+// Etiquetas de negocio/admin quedan en español (usuarios locales); las de
+// turista se traducen en tiempo de render con el diccionario.
 const ETIQUETAS_ROL: Record<string, string[]> = {
-  turista: ['Explorador local', 'Viajero'],
   negocio: ['Propietario', 'Negocio local'],
   admin: ['Administrador'],
 };
 
 const MENU_OPCIONES = [
-  { icono: 'settings-outline' as const, label: 'Configuración de cuenta', action: 'editar' },
+  { icono: 'settings-outline' as const, action: 'editar' },
 ];
 
 function SinSesion() {
   const router = useRouter();
+  const { t } = useIdioma();
 
   return (
     <View style={styles.sinSesionContenedor}>
       <Ionicons name="person-circle-outline" size={88} color={COLORES.acento} />
-      <Text style={styles.sinSesionTitulo}>Inicia sesión</Text>
+      <Text style={styles.sinSesionTitulo}>{t.perfil.iniciaSesion}</Text>
       <Text style={styles.sinSesionTexto}>
-        Crea una cuenta o inicia sesión para acceder a tu perfil
+        {t.perfil.iniciaSesionDesc}
       </Text>
       <TouchableOpacity style={styles.botonPrimario} onPress={() => router.push('/login')}>
-        <Text style={styles.botonPrimarioTexto}>Iniciar sesión</Text>
+        <Text style={styles.botonPrimarioTexto}>{t.perfil.iniciarSesion}</Text>
       </TouchableOpacity>
       <TouchableOpacity style={styles.botonSecundario} onPress={() => router.push('/register')}>
-        <Text style={styles.botonSecundarioTexto}>Crear cuenta</Text>
+        <Text style={styles.botonSecundarioTexto}>{t.perfil.crearCuenta}</Text>
       </TouchableOpacity>
     </View>
   );
@@ -68,6 +72,7 @@ function SinSesion() {
 
 export default function PerfilScreen() {
   const { usuario, isAuthenticated, logout, setUsuario } = useAuth();
+  const { t } = useIdioma();
   const router = useRouter();
 
   const [perfil, setPerfil] = useState<UsuarioPerfil | null>(null);
@@ -92,7 +97,8 @@ export default function PerfilScreen() {
     direccion: '',
     telefono: '',
     whatsapp: '',
-    horario: '',
+    horario_dias: [] as string[],
+    horario_horas: '',
     sitio_web: '',
     latitud: 9.089204,
     longitud: -79.4029686,
@@ -116,7 +122,8 @@ export default function PerfilScreen() {
     direccion: '',
     telefono: '',
     whatsapp: '',
-    horario: '',
+    horario_dias: [] as string[],
+    horario_horas: '',
     sitio_web: '',
     latitud: 9.089204,
     longitud: -79.4029686,
@@ -140,7 +147,11 @@ export default function PerfilScreen() {
   const iniciales = perfilVisible?.nombre
     ? perfilVisible.nombre.split(' ').map((parte) => parte[0]).join('').slice(0, 2).toUpperCase()
     : '?';
-  const etiquetas = ETIQUETAS_ROL[perfilVisible?.rol ?? 'turista'] ?? [];
+  const rolPerfil = perfilVisible?.rol ?? 'turista';
+  const etiquetas =
+    rolPerfil === 'turista'
+      ? [t.perfil.etiquetaExplorador, t.perfil.etiquetaViajero]
+      : ETIQUETAS_ROL[rolPerfil] ?? [];
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -225,7 +236,7 @@ export default function PerfilScreen() {
         return;
       }
 
-      Alert.alert('Error', msg || 'No se pudo cargar el perfil');
+      Alert.alert(t.comun.error, msg || t.perfil.errorCargar);
     } finally {
       setCargandoPerfil(false);
       setRefrescando(false);
@@ -269,12 +280,12 @@ export default function PerfilScreen() {
     const interes = nuevoInteres.trim();
 
     if (!interes) {
-      Alert.alert('Agrega un interés', 'Escribe algo para guardarlo en tu perfil.');
+      Alert.alert(t.perfil.agregaInteres, t.perfil.agregaInteresDesc);
       return;
     }
 
     if (intereses.some((valor) => valor.toLowerCase() === interes.toLowerCase())) {
-      Alert.alert('Duplicado', 'Ese interés ya existe en tu perfil.');
+      Alert.alert(t.perfil.duplicado, t.perfil.duplicadoDesc);
       return;
     }
 
@@ -313,7 +324,8 @@ export default function PerfilScreen() {
       direccion: '',
       telefono: '',
       whatsapp: '',
-      horario: '',
+      horario_dias: [],
+      horario_horas: '',
       sitio_web: '',
       latitud: 9.089204,
       longitud: -79.4029686,
@@ -324,6 +336,7 @@ export default function PerfilScreen() {
 
   function abrirFormularioEditar(negocio: Negocio) {
     setNegocioEditando(negocio);
+    const { dias, horas } = parseHorario(negocio.horario ?? '');
     setFormEditar({
       nombre: negocio.nombre ?? '',
       descripcion: negocio.descripcion ?? '',
@@ -331,7 +344,8 @@ export default function PerfilScreen() {
       direccion: negocio.direccion ?? '',
       telefono: negocio.telefono ?? '',
       whatsapp: negocio.whatsapp ?? '',
-      horario: negocio.horario ?? '',
+      horario_dias: dias,
+      horario_horas: horas,
       sitio_web: negocio.sitio_web ?? '',
       latitud: Number(negocio.latitud) || 9.089204,
       longitud: Number(negocio.longitud) || -79.4029686,
@@ -375,7 +389,7 @@ export default function PerfilScreen() {
         direccion: formEditar.direccion.trim() || undefined,
         telefono: formEditar.telefono.trim() || undefined,
         whatsapp: formEditar.whatsapp.trim() || undefined,
-        horario: formEditar.horario.trim() || undefined,
+        horario: construirHorario(formEditar.horario_dias, formEditar.horario_horas),
         sitio_web: formEditar.sitio_web.trim() || undefined,
       });
       setModalEditarVisible(false);
@@ -443,7 +457,7 @@ export default function PerfilScreen() {
         direccion: formNegocio.direccion.trim() || undefined,
         telefono: formNegocio.telefono.trim() || undefined,
         whatsapp: formNegocio.whatsapp.trim() || undefined,
-        horario: formNegocio.horario.trim() || undefined,
+        horario: construirHorario(formNegocio.horario_dias, formNegocio.horario_horas),
         sitio_web: formNegocio.sitio_web.trim() || undefined,
         imagenes: [],
       };
@@ -519,9 +533,17 @@ export default function PerfilScreen() {
       return false;
     }
 
-    if (formPromo.fecha_validez && !/^\d{4}-\d{2}-\d{2}$/.test(formPromo.fecha_validez)) {
-      Alert.alert('Fecha inválida', 'El formato debe ser AAAA-MM-DD. Ejemplo: 2026-12-31');
-      return false;
+    if (formPromo.fecha_validez) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(formPromo.fecha_validez)) {
+        Alert.alert('Fecha inválida', 'El formato debe ser AAAA-MM-DD. Ejemplo: 2026-12-31');
+        return false;
+      }
+      const hoy = new Date();
+      const hoyYMD = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(hoy.getDate()).padStart(2, '0')}`;
+      if (formPromo.fecha_validez < hoyYMD) {
+        Alert.alert('Fecha inválida', 'La fecha de validez no puede ser anterior a hoy.');
+        return false;
+      }
     }
 
     return true;
@@ -562,7 +584,7 @@ export default function PerfilScreen() {
   if (!isAuthenticated) return <SinSesion />;
 
   if (cargandoPerfil && !perfilVisible) {
-    return <LoadingOverlay visible mensaje="Cargando perfil..." />;
+    return <LoadingOverlay visible mensaje={t.perfil.cargando} />;
   }
 
   const negocioComisionPct = Number(
@@ -594,11 +616,11 @@ export default function PerfilScreen() {
             )}
           </View>
 
-          <Text style={styles.heroNombre}>{perfilVisible?.nombre ?? 'Usuario'}</Text>
+          <Text style={styles.heroNombre}>{perfilVisible?.nombre ?? t.perfil.usuario}</Text>
 
           <View style={styles.heroUbicacion}>
             <Ionicons name="checkmark-circle" size={13} color={COLORES.secundario} />
-            <Text style={styles.heroUbicacionTexto}>Perfil sincronizado con tu cuenta</Text>
+            <Text style={styles.heroUbicacionTexto}>{t.perfil.perfilSincronizado}</Text>
           </View>
 
           <View style={styles.chipsWrap}>
@@ -613,7 +635,7 @@ export default function PerfilScreen() {
         <View style={styles.tarjeta}>
           <View style={styles.tarjetaHeader}>
             <Ionicons name="options-outline" size={18} color={COLORES.primario} />
-            <Text style={styles.tarjetaTitulo}>Preferencias de viaje</Text>
+            <Text style={styles.tarjetaTitulo}>{t.perfil.preferenciasViaje}</Text>
           </View>
 
           <View style={styles.interesesWrap}>
@@ -630,19 +652,19 @@ export default function PerfilScreen() {
                 </TouchableOpacity>
               ))
             ) : (
-              <Text style={styles.interesesVacio}>Todavía no has agregado intereses.</Text>
+              <Text style={styles.interesesVacio}>{t.perfil.sinIntereses}</Text>
             )}
           </View>
 
           <TouchableOpacity style={styles.agregarIntereses} onPress={abrirModalIntereses}>
             <Ionicons name="add-circle-outline" size={16} color={COLORES.secundario} />
-            <Text style={styles.agregarInteresesTexto}>Agregar intereses</Text>
+            <Text style={styles.agregarInteresesTexto}>{t.perfil.agregarIntereses}</Text>
           </TouchableOpacity>
         </View>
 
         <View style={styles.tarjeta}>
           {MENU_OPCIONES.map((opcion, i) => (
-            <React.Fragment key={opcion.label}>
+            <React.Fragment key={opcion.action}>
               <TouchableOpacity
                 style={styles.menuFila}
                 activeOpacity={0.7}
@@ -651,7 +673,7 @@ export default function PerfilScreen() {
                 <View style={styles.menuIconoWrap}>
                   <Ionicons name={opcion.icono} size={20} color={COLORES.primario} />
                 </View>
-                <Text style={styles.menuLabel}>{opcion.label}</Text>
+                <Text style={styles.menuLabel}>{t.perfil.configuracionCuenta}</Text>
                 <Ionicons name="chevron-forward" size={18} color="#C4C9D4" />
               </TouchableOpacity>
               {i < MENU_OPCIONES.length - 1 && <View style={styles.separador} />}
@@ -812,10 +834,10 @@ export default function PerfilScreen() {
           <View style={styles.seccionHeader}>
             <View style={styles.seccionHeaderIzq}>
               <Ionicons name="bookmark-outline" size={18} color={COLORES.primario} />
-              <Text style={styles.seccionTitulo}>Lugares Guardados</Text>
+              <Text style={styles.seccionTitulo}>{t.perfil.lugaresGuardados}</Text>
             </View>
             <TouchableOpacity onPress={() => router.push('/(tabs)/guardados')}>
-              <Text style={styles.verTodo}>Ver todos</Text>
+              <Text style={styles.verTodo}>{t.perfil.verTodos}</Text>
             </TouchableOpacity>
           </View>
 
@@ -830,12 +852,12 @@ export default function PerfilScreen() {
           ) : (
             <View style={styles.estadoVacio}>
               <Ionicons name="heart-dislike-outline" size={42} color={COLORES.textoBorrado} />
-              <Text style={styles.estadoVacioTitulo}>Aún no tienes guardados</Text>
+              <Text style={styles.estadoVacioTitulo}>{t.perfil.sinGuardados}</Text>
               <Text style={styles.estadoVacioTexto}>
-                Explora lugares y marca tus favoritos para verlos aquí.
+                {t.perfil.sinGuardadosDesc}
               </Text>
               <TouchableOpacity style={styles.estadoVacioBoton} onPress={() => router.push('/(tabs)/explorar')}>
-                <Text style={styles.estadoVacioBotonTexto}>Explorar lugares</Text>
+                <Text style={styles.estadoVacioBotonTexto}>{t.perfil.explorarLugares}</Text>
               </TouchableOpacity>
             </View>
           )}
@@ -844,7 +866,7 @@ export default function PerfilScreen() {
 
         <TouchableOpacity style={styles.cerrarSesionFila} onPress={handleLogout} activeOpacity={0.7}>
           <Ionicons name="log-out-outline" size={20} color="#E53935" />
-          <Text style={styles.cerrarSesionTexto}>Cerrar sesión</Text>
+          <Text style={styles.cerrarSesionTexto}>{t.perfil.cerrarSesion}</Text>
         </TouchableOpacity>
 
         <View style={{ height: 32 }} />
@@ -853,11 +875,11 @@ export default function PerfilScreen() {
       <Modal transparent visible={modalInteresVisible} animationType="fade" onRequestClose={() => setModalInteresVisible(false)}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalCard}>
-            <Text style={styles.modalTitulo}>Agregar interés</Text>
-            <Text style={styles.modalTexto}>Escribe una preferencia breve para guardarla en este perfil.</Text>
+            <Text style={styles.modalTitulo}>{t.perfil.agregarInteres}</Text>
+            <Text style={styles.modalTexto}>{t.perfil.agregarInteresDesc}</Text>
             <TextInput
               style={styles.modalInput}
-              placeholder="Ej. Playa"
+              placeholder={t.perfil.interesPlaceholder}
               placeholderTextColor={COLORES.textoBorrado}
               value={nuevoInteres}
               onChangeText={setNuevoInteres}
@@ -865,14 +887,14 @@ export default function PerfilScreen() {
             />
             <View style={styles.modalAcciones}>
               <TouchableOpacity style={styles.modalBotonSecundario} onPress={() => setModalInteresVisible(false)}>
-                <Text style={styles.modalBotonSecundarioTexto}>Cancelar</Text>
+                <Text style={styles.modalBotonSecundarioTexto}>{t.comun.cancelar}</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.modalBotonPrimario, guardandoInteres && { opacity: 0.7 }]}
                 onPress={agregarInteres}
                 disabled={guardandoInteres}
               >
-                <Text style={styles.modalBotonPrimarioTexto}>Guardar</Text>
+                <Text style={styles.modalBotonPrimarioTexto}>{t.comun.guardar}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -985,12 +1007,11 @@ export default function PerfilScreen() {
               </View>
 
               <Text style={styles.modalNegocioLabel}>Horario</Text>
-              <TextInput
-                style={styles.modalNegocioInput}
-                placeholder="Ej. Lun-Dom 11:00-22:00"
-                placeholderTextColor={COLORES.textoBorrado}
-                value={formNegocio.horario}
-                onChangeText={(t) => setFormNegocio({ ...formNegocio, horario: t })}
+              <SelectorHorario
+                dias={formNegocio.horario_dias}
+                horas={formNegocio.horario_horas}
+                onChangeDias={(dias) => setFormNegocio({ ...formNegocio, horario_dias: dias })}
+                onChangeHoras={(horas) => setFormNegocio({ ...formNegocio, horario_horas: horas })}
               />
 
               <Text style={styles.modalNegocioLabel}>Sitio web (opcional)</Text>
@@ -1166,12 +1187,11 @@ export default function PerfilScreen() {
               </View>
 
               <Text style={styles.modalNegocioLabel}>Horario</Text>
-              <TextInput
-                style={styles.modalNegocioInput}
-                placeholder="Ej. Lun-Dom 11:00-22:00"
-                placeholderTextColor={COLORES.textoBorrado}
-                value={formEditar.horario}
-                onChangeText={(t) => setFormEditar({ ...formEditar, horario: t })}
+              <SelectorHorario
+                dias={formEditar.horario_dias}
+                horas={formEditar.horario_horas}
+                onChangeDias={(dias) => setFormEditar({ ...formEditar, horario_dias: dias })}
+                onChangeHoras={(horas) => setFormEditar({ ...formEditar, horario_horas: horas })}
               />
 
               <Text style={styles.modalNegocioLabel}>Sitio web (opcional)</Text>

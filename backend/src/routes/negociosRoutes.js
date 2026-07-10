@@ -133,7 +133,7 @@ router.post('/', authMiddleware, createNegocio);
  *       404:
  *         description: Negocio no encontrado
  */
-router.put('/:id', updateNegocio);
+router.put('/:id', authMiddleware, updateNegocio);
 
 /**
  * @swagger

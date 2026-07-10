@@ -24,6 +24,7 @@ import LoadingOverlay from '../../components/LoadingOverlay';
 import AppHeader from '../../components/AppHeader';
 import SimpleBottomNav from '../../components/SimpleBottomNav';
 import { useAuth } from '../../context/AuthContext';
+import { useIdioma } from '../../context/LanguageContext';
 import { COLORES, ESPACIADO, TAMAÑOS, BORDES, BASE_URL } from '../../constants/config';
 
 const { width: ANCHO } = Dimensions.get('window');
@@ -42,6 +43,7 @@ export default function NegocioDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { usuario } = useAuth();
+  const { t, idioma } = useIdioma();
   const [negocio, setNegocio] = useState<Negocio | null>(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -78,7 +80,7 @@ export default function NegocioDetailScreen() {
       const resultado = await favoritosNegociosService.toggleFavorito(negocio.id);
       setEsFavorito(resultado);
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'No se pudo actualizar el favorito');
+      Alert.alert(t.comun.error, err.message || t.negocio.errorFavorito);
     }
   };
 
@@ -94,7 +96,7 @@ export default function NegocioDetailScreen() {
   const handleCrearResena = async () => {
     if (!negocio) return;
     if (nuevaCalificacion < 1 || nuevaCalificacion > 5) {
-      Alert.alert('Error', 'La calificación debe ser entre 1 y 5');
+      Alert.alert(t.comun.error, t.negocio.calificacionRango);
       return;
     }
 
@@ -109,9 +111,9 @@ export default function NegocioDetailScreen() {
       setNuevaCalificacion(5);
       setMostrarFormulario(false);
       await cargarResenas();
-      Alert.alert('¡Gracias!', 'Tu reseña ha sido publicada');
+      Alert.alert(t.negocio.graciasTitulo, t.negocio.graciasDesc);
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'No se pudo publicar la reseña');
+      Alert.alert(t.comun.error, err.message || t.negocio.errorPublicar);
     } finally {
       setEnviandoResena(false);
     }
@@ -125,7 +127,7 @@ export default function NegocioDetailScreen() {
       const data = await negociosService.getNegocioById(id as string);
       setNegocio(data);
     } catch (err: any) {
-      setError(err.message || 'No se pudo cargar el negocio');
+      setError(err.message || t.negocio.errorCargar);
     } finally {
       setCargando(false);
     }
@@ -137,7 +139,7 @@ export default function NegocioDetailScreen() {
   };
 
   if (cargando) {
-    return <LoadingOverlay visible mensaje="Cargando negocio..." />;
+    return <LoadingOverlay visible mensaje={t.negocio.cargando} />;
   }
 
   if (error || !negocio) {
@@ -145,9 +147,9 @@ export default function NegocioDetailScreen() {
       <View style={{ flex: 1 }}>
         <AppHeader />
         <View style={styles.errorContainer}>
-          <Text style={styles.errorTexto}>{error ?? 'Negocio no encontrado'}</Text>
+          <Text style={styles.errorTexto}>{error ?? t.negocio.noEncontrado}</Text>
           <TouchableOpacity style={styles.botonVolver} onPress={() => router.back()}>
-            <Text style={styles.botonVolverTexto}>Volver</Text>
+            <Text style={styles.botonVolverTexto}>{t.comun.volver}</Text>
           </TouchableOpacity>
         </View>
         <SimpleBottomNav activeTab="explorar" />
@@ -228,7 +230,7 @@ export default function NegocioDetailScreen() {
           ) : (
             <View style={styles.statItem}>
               <Ionicons name="star-outline" size={17} color={COLORES.textoBorrado} />
-              <Text style={styles.statEtiqueta}>Sin calificación</Text>
+              <Text style={styles.statEtiqueta}>{t.negocio.sinCalificacion}</Text>
             </View>
           )}
 
@@ -238,7 +240,7 @@ export default function NegocioDetailScreen() {
               <View style={styles.statItem}>
                 <Ionicons name="navigate-outline" size={15} color={COLORES.secundario} />
                 <Text style={styles.statValor}>{distanciaTexto}</Text>
-                <Text style={styles.statEtiqueta}>de ti</Text>
+                <Text style={styles.statEtiqueta}>{t.negocio.deTi}</Text>
               </View>
             </>
           ) : null}
@@ -264,12 +266,12 @@ export default function NegocioDetailScreen() {
         ) : null}
 
         {negocio.descripcion ? (
-          <SeccionTexto titulo="Descripción" texto={negocio.descripcion} />
+          <SeccionTexto titulo={t.negocio.descripcion} texto={negocio.descripcion} />
         ) : null}
 
         {negocio.imagenes && negocio.imagenes.length > 0 ? (
           <View style={styles.seccion}>
-            <Text style={styles.seccionTitulo}>Galería</Text>
+            <Text style={styles.seccionTitulo}>{t.negocio.galeria}</Text>
             <FlatList
               data={negocio.imagenes}
               keyExtractor={(_, idx) => String(idx)}
@@ -288,28 +290,28 @@ export default function NegocioDetailScreen() {
         ) : null}
 
         <View style={styles.seccion}>
-          <Text style={styles.seccionTitulo}>Información básica</Text>
+          <Text style={styles.seccionTitulo}>{t.negocio.infoBasica}</Text>
           {negocio.horario ? (
             <Text style={styles.infoLinea}>
-              <Text style={styles.infoLabel}>Horario: </Text>
+              <Text style={styles.infoLabel}>{t.negocio.horario}: </Text>
               {negocio.horario}
             </Text>
           ) : null}
           {negocio.telefono ? (
             <Text style={styles.infoLinea}>
-              <Text style={styles.infoLabel}>Teléfono: </Text>
+              <Text style={styles.infoLabel}>{t.negocio.telefono}: </Text>
               {negocio.telefono}
             </Text>
           ) : null}
           {negocio.whatsapp ? (
             <Text style={styles.infoLinea}>
-              <Text style={styles.infoLabel}>WhatsApp: </Text>
+              <Text style={styles.infoLabel}>{t.negocio.whatsapp}: </Text>
               {negocio.whatsapp}
             </Text>
           ) : null}
           {negocio.sitio_web ? (
             <Text style={styles.infoLinea}>
-              <Text style={styles.infoLabel}>Sitio web: </Text>
+              <Text style={styles.infoLabel}>{t.negocio.sitioWeb}: </Text>
               {negocio.sitio_web}
             </Text>
           ) : null}
@@ -317,7 +319,7 @@ export default function NegocioDetailScreen() {
 
         <View style={styles.seccion}>
           <View style={styles.resenasHeader}>
-            <Text style={styles.seccionTitulo}>Reseñas ({resenas.length})</Text>
+            <Text style={styles.seccionTitulo}>{t.negocio.resenas} ({resenas.length})</Text>
             {!esPropietario && (
               <TouchableOpacity
                 style={styles.botonEscribirResena}
@@ -330,7 +332,7 @@ export default function NegocioDetailScreen() {
                   color={COLORES.primario}
                 />
                 <Text style={styles.botonEscribirResenaTexto}>
-                  {mostrarFormulario ? 'Cancelar' : 'Escribir reseña'}
+                  {mostrarFormulario ? t.comun.cancelar : t.negocio.escribirResena}
                 </Text>
               </TouchableOpacity>
             )}
@@ -338,7 +340,7 @@ export default function NegocioDetailScreen() {
 
           {!esPropietario && mostrarFormulario && (
             <View style={styles.formularioResena}>
-              <Text style={styles.formularioLabel}>Tu calificación</Text>
+              <Text style={styles.formularioLabel}>{t.negocio.tuCalificacion}</Text>
               <View style={styles.estrellasRow}>
                 {[1, 2, 3, 4, 5].map((estrella) => (
                   <TouchableOpacity
@@ -356,7 +358,7 @@ export default function NegocioDetailScreen() {
               </View>
               <TextInput
                 style={styles.inputComentario}
-                placeholder="Cuéntanos tu experiencia (opcional)"
+                placeholder={t.negocio.comentarioPlaceholder}
                 placeholderTextColor={COLORES.textoBorrado}
                 value={nuevoComentario}
                 onChangeText={setNuevoComentario}
@@ -377,7 +379,7 @@ export default function NegocioDetailScreen() {
                   style={styles.botonPublicarInner}
                 >
                   <Text style={styles.botonPublicarTexto}>
-                    {enviandoResena ? 'Publicando...' : 'Publicar reseña'}
+                    {enviandoResena ? t.negocio.publicando : t.negocio.publicarResena}
                   </Text>
                 </LinearGradient>
               </TouchableOpacity>
@@ -387,7 +389,7 @@ export default function NegocioDetailScreen() {
           {resenas.length === 0 ? (
             <View style={styles.resenasVacio}>
               <Ionicons name="chatbubble-ellipses-outline" size={36} color={COLORES.acento} />
-              <Text style={styles.resenasVacioTexto}>Aún no hay reseñas. Sé el primero en opinar.</Text>
+              <Text style={styles.resenasVacioTexto}>{t.negocio.sinResenas}</Text>
             </View>
           ) : (
             resenas.map((resena) => (
@@ -399,7 +401,7 @@ export default function NegocioDetailScreen() {
                     </Text>
                   </View>
                   <View style={styles.resenaInfo}>
-                    <Text style={styles.resenaNombre}>{resena.usuario?.nombre || 'Anónimo'}</Text>
+                    <Text style={styles.resenaNombre}>{resena.usuario?.nombre || t.negocio.anonimo}</Text>
                     <View style={styles.resenaEstrellas}>
                       {[1, 2, 3, 4, 5].map((estrella) => (
                         <Ionicons
@@ -412,7 +414,7 @@ export default function NegocioDetailScreen() {
                     </View>
                   </View>
                   <Text style={styles.resenaFecha}>
-                    {new Date(resena.creado_en).toLocaleDateString('es-PA', {
+                    {new Date(resena.creado_en).toLocaleDateString(idioma === 'en' ? 'en-US' : 'es-PA', {
                       day: 'numeric',
                       month: 'short',
                     })}
@@ -437,7 +439,7 @@ export default function NegocioDetailScreen() {
             end={{ x: 1, y: 0 }}
             style={styles.botonPromocionesInner}
           >
-            <Text style={styles.botonPromocionesTexto}>Ver promociones</Text>
+            <Text style={styles.botonPromocionesTexto}>{t.negocio.verPromociones}</Text>
           </LinearGradient>
         </TouchableOpacity>
       </View>

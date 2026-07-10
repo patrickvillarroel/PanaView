@@ -10,9 +10,11 @@ import {
   ShieldCheck,
   Clock,
   Check,
+  Tag,
 } from 'lucide-react';
 import PageTransition from '../components/PageTransition';
 import NegocioFormModal from './NegocioFormModal';
+import PromocionesModal from './PromocionesModal';
 import { useConfirm } from '../components/useConfirm';
 import { useToast } from '../components/ToastContext';
 import { usePending } from '../components/PendingContext';
@@ -36,6 +38,7 @@ export default function Negocios() {
   const [filtro, setFiltro] = useState<Filtro>('todos');
   const [modalOpen, setModalOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<Negocio | null>(null);
+  const [promoTarget, setPromoTarget] = useState<Negocio | null>(null);
 
   async function load() {
     setLoading(true);
@@ -270,6 +273,13 @@ export default function Negocios() {
                           )}
                           <button
                             className="icon-action"
+                            onClick={() => setPromoTarget(n)}
+                            title="Promociones"
+                          >
+                            <Tag size={16} />
+                          </button>
+                          <button
+                            className="icon-action"
                             onClick={() => openEdit(n)}
                             title="Editar"
                           >
@@ -302,6 +312,12 @@ export default function Negocios() {
           load();
           refreshPending();
         }}
+      />
+
+      <PromocionesModal
+        open={promoTarget !== null}
+        negocio={promoTarget}
+        onClose={() => setPromoTarget(null)}
       />
     </PageTransition>
   );

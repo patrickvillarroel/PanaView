@@ -1,77 +1,57 @@
 const { FavoritoNegocio, Negocio, CategoriaNegocio, Usuario } = require('../models');
 const { success, error } = require('../utils/responseHelper');
 
-// Verificar si un negocio es favorito del usuario
+// Verificar si un negocio es favorito del usuario autenticado
 async function checkFavorito(req, res, next) {
   try {
     const { negocioId } = req.params;
-    console.log('[checkFavorito] negocioId:', negocioId);
-
-    const usuario = await Usuario.findOne();
-    console.log('[checkFavorito] usuario:', usuario ? usuario.id : 'NINGUNO');
-
-    if (!usuario) {
-      return error(res, 'No hay usuarios en el sistema', 400);
-    }
+    const usuario_id = req.user.id;
 
     const favorito = await FavoritoNegocio.findOne({
-      where: { usuario_id: usuario.id, negocio_id: negocioId },
+      where: { usuario_id, negocio_id: negocioId },
     });
-    console.log('[checkFavorito] favorito:', favorito);
 
     return success(res, { es_favorito: !!favorito });
   } catch (err) {
-    console.error('[checkFavorito] ERROR:', err.message, err.stack);
     next(err);
   }
 }
 
-// Toggle favorito (agregar/quitar)
+// Toggle favorito (agregar/quitar) para el usuario autenticado
 async function toggleFavorito(req, res, next) {
   try {
     const { negocioId } = req.params;
-    console.log('[toggleFavorito] negocioId:', negocioId);
+    const usuario_id = req.user.id;
 
-    const usuario = await Usuario.findOne();
-    console.log('[toggleFavorito] usuario:', usuario ? usuario.id : 'NINGUNO');
-
-    if (!usuario) {
-      return error(res, 'No hay usuarios en el sistema', 400);
+    const negocio = await Negocio.findByPk(negocioId);
+    if (!negocio) {
+      return error(res, 'Negocio no encontrado', 404);
     }
-    const usuario_id = usuario.id;
 
     const existente = await FavoritoNegocio.findOne({
       where: { usuario_id, negocio_id: negocioId },
     });
-    console.log('[toggleFavorito] existente:', existente);
 
     if (existente) {
       await existente.destroy();
       return success(res, { es_favorito: false, mensaje: 'Eliminado de favoritos' });
     }
 
-    const nuevo = await FavoritoNegocio.create({
+    await FavoritoNegocio.create({
       usuario_id,
       negocio_id: negocioId,
     });
-    console.log('[toggleFavorito] creado:', nuevo);
 
     return success(res, { es_favorito: true, mensaje: 'Agregado a favoritos' }, 201);
   } catch (err) {
-    console.error('[toggleFavorito] ERROR:', err.message, err.stack);
     next(err);
   }
 }
 
-// Obtener todos los favoritos del usuario
+// Obtener todos los favoritos del usuario autenticado
 async function getFavoritos(req, res, next) {
   try {
-    const usuario = await Usuario.findOne();
-    if (!usuario) {
-      return error(res, 'No hay usuarios en el sistema', 400);
-    }
-
-    const user = await Usuario.findByPk(usuario.id, {
+    const user = await Usuario.findByPk(req.user.id, {
       include: [
         {
           model: Negocio,
@@ -89,7 +69,6 @@ async function getFavoritos(req, res, next) {
 
     return success(res, user ? user.negociosFavoritos : []);
   } catch (err) {
-    console.error('[getFavoritos] ERROR:', err.message, err.stack);
     next(err);
   }
 }

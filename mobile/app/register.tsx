@@ -14,6 +14,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../hooks/useAuth';
+import { useIdioma } from '../context/LanguageContext';
 import { COLORES, ESPACIADO, TAMAÑOS, BORDES, BASE_URL } from '../constants/config';
 import LoadingOverlay from '../components/LoadingOverlay';
 
@@ -31,6 +32,7 @@ export default function RegisterScreen() {
 
   const insets = useSafeAreaInsets();
   const { register } = useAuth();
+  const { t } = useIdioma();
   const router = useRouter();
 
   const validarEmail = (text: string) => {
@@ -42,35 +44,35 @@ export default function RegisterScreen() {
     const nuevosErrores: { [key: string]: string } = {};
 
     if (!rolSeleccionado) {
-      nuevosErrores.rol = 'Selecciona si eres Turista o Negocio';
+      nuevosErrores.rol = t.register.errorRol;
     }
 
     if (!nombre) {
-      nuevosErrores.nombre = 'El nombre es requerido';
+      nuevosErrores.nombre = t.register.errorNombreRequerido;
     } else if (nombre.length < 2) {
-      nuevosErrores.nombre = 'El nombre debe tener al menos 2 caracteres';
+      nuevosErrores.nombre = t.register.errorNombreCorto;
     }
 
     if (!email) {
-      nuevosErrores.email = 'El email es requerido';
+      nuevosErrores.email = t.register.errorEmailRequerido;
     } else if (!validarEmail(email)) {
-      nuevosErrores.email = 'Email inválido';
+      nuevosErrores.email = t.register.errorEmailInvalido;
     }
 
     if (!password) {
-      nuevosErrores.password = 'La contraseña es requerida';
+      nuevosErrores.password = t.register.errorPasswordRequerido;
     } else if (password.length < 8) {
-      nuevosErrores.password = 'La contraseña debe tener al menos 8 caracteres';
+      nuevosErrores.password = t.register.errorPasswordCorto;
     }
 
     if (!confirmPassword) {
-      nuevosErrores.confirmPassword = 'Debes confirmar la contraseña';
+      nuevosErrores.confirmPassword = t.register.errorConfirmarRequerido;
     } else if (password !== confirmPassword) {
-      nuevosErrores.confirmPassword = 'Las contraseñas no coinciden';
+      nuevosErrores.confirmPassword = t.register.errorPasswordNoCoincide;
     }
 
     if (!terminosAceptados) {
-      nuevosErrores.terminos = 'Debes aceptar los términos y condiciones';
+      nuevosErrores.terminos = t.register.errorTerminos;
     }
 
     setErrores(nuevosErrores);
@@ -85,7 +87,7 @@ export default function RegisterScreen() {
       await register(nombre, email, password, rolSeleccionado!, terminosAceptados);
       router.replace('/(tabs)/mapa');
     } catch (error: any) {
-      Alert.alert('Error', error.message || 'Error al registrarse');
+      Alert.alert(t.comun.error, error.message || t.register.errorGenerico);
     } finally {
       setCargando(false);
     }
@@ -102,14 +104,14 @@ export default function RegisterScreen() {
       >
         <View style={styles.header}>
           <Image source={{ uri: `${BASE_URL}/uploads/logo/Panaviewlogo.jpeg` }} style={styles.logo} />
-          <Text style={styles.titulo}>Crear Cuenta</Text>
-          <Text style={styles.subtitulo}>Únete a la comunidad PanaRoute</Text>
+          <Text style={styles.titulo}>{t.register.titulo}</Text>
+          <Text style={styles.subtitulo}>{t.register.subtitulo}</Text>
         </View>
 
         <View style={styles.formulario}>
           {/* Selector de rol */}
           <View style={styles.grupoInput}>
-            <Text style={styles.label}>Tipo de cuenta</Text>
+            <Text style={styles.label}>{t.register.tipoCuenta}</Text>
             <View style={styles.selectorRol}>
               <TouchableOpacity
                 style={[
@@ -133,7 +135,7 @@ export default function RegisterScreen() {
                     rolSeleccionado === 1 && styles.textoRolActivo,
                   ]}
                 >
-                  Turista
+                  {t.register.turista}
                 </Text>
                 <Text
                   style={[
@@ -141,7 +143,7 @@ export default function RegisterScreen() {
                     rolSeleccionado === 1 && styles.descripcionRolActivo,
                   ]}
                 >
-                  Explora lugares turísticos
+                  {t.register.turistaDesc}
                 </Text>
               </TouchableOpacity>
 
@@ -167,7 +169,7 @@ export default function RegisterScreen() {
                     rolSeleccionado === 2 && styles.textoRolActivo,
                   ]}
                 >
-                  Negocio
+                  {t.register.negocio}
                 </Text>
                 <Text
                   style={[
@@ -175,7 +177,7 @@ export default function RegisterScreen() {
                     rolSeleccionado === 2 && styles.descripcionRolActivo,
                   ]}
                 >
-                  Registra tu negocio
+                  {t.register.negocioDesc}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -185,10 +187,10 @@ export default function RegisterScreen() {
           </View>
 
           <View style={styles.grupoInput}>
-            <Text style={styles.label}>Nombre completo</Text>
+            <Text style={styles.label}>{t.register.nombreCompleto}</Text>
             <TextInput
               style={[styles.input, errores.nombre && styles.inputError]}
-              placeholder="Tu nombre"
+              placeholder={t.register.nombrePlaceholder}
               placeholderTextColor={COLORES.textoBorrado}
               value={nombre}
               onChangeText={setNombre}
@@ -201,10 +203,10 @@ export default function RegisterScreen() {
           </View>
 
           <View style={styles.grupoInput}>
-            <Text style={styles.label}>Email</Text>
+            <Text style={styles.label}>{t.register.email}</Text>
             <TextInput
               style={[styles.input, errores.email && styles.inputError]}
-              placeholder="tu@email.com"
+              placeholder={t.register.emailPlaceholder}
               placeholderTextColor={COLORES.textoBorrado}
               value={email}
               onChangeText={setEmail}
@@ -218,7 +220,7 @@ export default function RegisterScreen() {
           </View>
 
           <View style={styles.grupoInput}>
-            <Text style={styles.label}>Contraseña</Text>
+            <Text style={styles.label}>{t.register.password}</Text>
             <TextInput
               style={[styles.input, errores.password && styles.inputError]}
               placeholder="••••••••"
@@ -234,7 +236,7 @@ export default function RegisterScreen() {
           </View>
 
           <View style={styles.grupoInput}>
-            <Text style={styles.label}>Confirmar contraseña</Text>
+            <Text style={styles.label}>{t.register.confirmarPassword}</Text>
             <TextInput
               style={[
                 styles.input,
@@ -276,12 +278,12 @@ export default function RegisterScreen() {
                 )}
               </View>
               <Text style={styles.textoTerminos}>
-                Acepto los{' '}
+                {t.register.aceptoLos}{' '}
                 <Text
                   style={styles.enlaceTerminos}
                   onPress={() => router.push('/terminos')}
                 >
-                  Términos y Condiciones
+                  {t.register.terminosCondiciones}
                 </Text>
               </Text>
             </TouchableOpacity>
@@ -295,22 +297,22 @@ export default function RegisterScreen() {
             onPress={handleRegister}
             disabled={cargando}
           >
-            <Text style={styles.botonTexto}>Crear Cuenta</Text>
+            <Text style={styles.botonTexto}>{t.register.crearCuenta}</Text>
           </TouchableOpacity>
 
           <View style={styles.divider} />
 
-          <Text style={styles.textoLogin}>¿Ya tienes cuenta?</Text>
+          <Text style={styles.textoLogin}>{t.register.yaTienesCuenta}</Text>
           <TouchableOpacity
             onPress={() => router.push('/login')}
             disabled={cargando}
           >
-            <Text style={styles.enlaceLogin}>Inicia sesión aquí</Text>
+            <Text style={styles.enlaceLogin}>{t.register.iniciaSesionAqui}</Text>
           </TouchableOpacity>
         </View>
       </ScrollView>
 
-      <LoadingOverlay visible={cargando} mensaje="Creando cuenta..." />
+      <LoadingOverlay visible={cargando} mensaje={t.register.cargando} />
     </KeyboardAvoidingView>
   );
 }

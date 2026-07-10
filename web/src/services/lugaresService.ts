@@ -1,5 +1,5 @@
 import api from '../api/client';
-import type { ApiResponse, Lugar } from '../types';
+import type { ApiResponse, Imagen, Lugar } from '../types';
 
 export interface LugarPayload {
   nombre: string;
@@ -33,12 +33,26 @@ export const lugaresService = {
     await api.delete(`/lugares/${id}`);
   },
 
-  async uploadImage(lugarId: string, file: File): Promise<void> {
+  async uploadImage(
+    lugarId: string,
+    file: File,
+    opts: { esPortada?: boolean; orden?: number } = {},
+  ): Promise<Imagen> {
     const body = new FormData();
     body.append('imagen', file);
-    body.append('es_portada', 'true');
-    await api.post(`/imagenes-lugar/${lugarId}`, body, {
+    body.append('es_portada', opts.esPortada ? 'true' : 'false');
+    if (opts.orden != null) body.append('orden', String(opts.orden));
+    const res = await api.post<ApiResponse<Imagen>>(`/imagenes-lugar/${lugarId}`, body, {
       headers: { 'Content-Type': 'multipart/form-data' },
     });
+    return res.data.data!;
+  },
+
+  async deleteImage(lugarId: string, imagenId: number): Promise<void> {
+    await api.delete(`/imagenes-lugar/${lugarId}/${imagenId}`);
+  },
+
+  async setPortada(lugarId: string, imagenId: number): Promise<void> {
+    await api.patch(`/imagenes-lugar/${lugarId}/${imagenId}`);
   },
 };

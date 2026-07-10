@@ -25,6 +25,7 @@ export interface Categoria {
 }
 
 export interface Imagen {
+  id?: number;
   url: string;
   es_portada: boolean;
   orden?: number;
@@ -72,6 +73,20 @@ export interface Negocio {
   categoria?: Categoria | null;
   imagenes?: Imagen[];
   propietario?: PropietarioResumen | null;
+}
+
+export interface Promocion {
+  id: string;
+  negocio_id: string;
+  nombre: string;
+  descripcion?: string | null;
+  precio: number | string;
+  fecha_validez?: string | null;
+  qr_codigo: string;
+  activo?: boolean;
+  vencida?: boolean;
+  creado_en?: string;
+  imagenes?: Imagen[];
 }
 
 /** Categorías de lugar sembradas en la BD (categorias_lugar) */

@@ -3,6 +3,7 @@ import { Alert, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, 
 import { useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../context/AuthContext';
+import { useIdioma } from '../../context/LanguageContext';
 import { COLORES } from '../../constants/config';
 import LoadingOverlay from '../../components/LoadingOverlay';
 import FavoritoCard from '../../components/FavoritoCard';
@@ -11,14 +12,15 @@ import { UsuarioPerfil } from '../../types';
 
 function SinSesion() {
   const router = useRouter();
+  const { t } = useIdioma();
 
   return (
     <View style={styles.estadoVacioContenedor}>
       <Ionicons name="heart-outline" size={70} color={COLORES.acento} />
-      <Text style={styles.titulo}>Guardados</Text>
-      <Text style={styles.subtitulo}>Inicia sesión para ver tus lugares favoritos.</Text>
+      <Text style={styles.titulo}>{t.guardados.titulo}</Text>
+      <Text style={styles.subtitulo}>{t.guardados.sinSesion}</Text>
       <TouchableOpacity style={styles.boton} onPress={() => router.push('/login')}>
-        <Text style={styles.botonTexto}>Iniciar sesión</Text>
+        <Text style={styles.botonTexto}>{t.guardados.iniciarSesion}</Text>
       </TouchableOpacity>
     </View>
   );
@@ -26,6 +28,7 @@ function SinSesion() {
 
 export default function GuardadosScreen() {
   const { isAuthenticated, logout, setUsuario } = useAuth();
+  const { t } = useIdioma();
   const router = useRouter();
 
   const [perfil, setPerfil] = useState<UsuarioPerfil | null>(null);
@@ -74,7 +77,7 @@ export default function GuardadosScreen() {
         return;
       }
 
-      Alert.alert('Error', msg || 'No se pudieron cargar tus guardados');
+      Alert.alert(t.comun.error, msg || t.guardados.errorCargar);
     } finally {
       setCargando(false);
       setRefrescando(false);
@@ -84,7 +87,7 @@ export default function GuardadosScreen() {
   if (!isAuthenticated) return <SinSesion />;
 
   if (cargando && !perfil) {
-    return <LoadingOverlay visible mensaje="Cargando guardados..." />;
+    return <LoadingOverlay visible mensaje={t.guardados.cargando} />;
   }
 
   const lugares = perfil?.favoritos ?? [];
@@ -99,8 +102,8 @@ export default function GuardadosScreen() {
       refreshControl={<RefreshControl refreshing={refrescando} onRefresh={() => cargarGuardados(true)} />}
     >
       <View style={styles.header}>
-        <Text style={styles.titulo}>Guardados</Text>
-        <Text style={styles.subtitulo}>Tus favoritos sincronizados con tu cuenta.</Text>
+        <Text style={styles.titulo}>{t.guardados.titulo}</Text>
+        <Text style={styles.subtitulo}>{t.guardados.subtitulo}</Text>
       </View>
 
       {tieneGuardados ? (
@@ -109,7 +112,7 @@ export default function GuardadosScreen() {
             <View style={styles.seccion}>
               <View style={styles.seccionHeader}>
                 <Ionicons name="location-outline" size={16} color="#1A1F36" />
-                <Text style={styles.seccionTitulo}>Lugares</Text>
+                <Text style={styles.seccionTitulo}>{t.guardados.lugares}</Text>
               </View>
               {lugares.map((lugar) => (
                 <FavoritoCard
@@ -125,7 +128,7 @@ export default function GuardadosScreen() {
             <View style={styles.seccion}>
               <View style={styles.seccionHeader}>
                 <Ionicons name="business-outline" size={16} color="#1A1F36" />
-                <Text style={styles.seccionTitulo}>Negocios</Text>
+                <Text style={styles.seccionTitulo}>{t.guardados.negocios}</Text>
               </View>
               {negocios.map((negocio) => (
                 <FavoritoCard
@@ -140,10 +143,10 @@ export default function GuardadosScreen() {
       ) : (
         <View style={styles.estadoVacioContenedor}>
           <Ionicons name="bookmark-outline" size={70} color={COLORES.acento} />
-          <Text style={styles.titulo}>Sin guardados todavía</Text>
-          <Text style={styles.subtitulo}>Explora lugares y negocios, usa el corazón para agregarlos aquí.</Text>
+          <Text style={styles.titulo}>{t.guardados.sinGuardados}</Text>
+          <Text style={styles.subtitulo}>{t.guardados.sinGuardadosDesc}</Text>
           <TouchableOpacity style={styles.boton} onPress={() => router.push('/(tabs)/explorar')}>
-            <Text style={styles.botonTexto}>Explorar</Text>
+            <Text style={styles.botonTexto}>{t.guardados.explorar}</Text>
           </TouchableOpacity>
         </View>
       )}

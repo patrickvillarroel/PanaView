@@ -20,6 +20,7 @@ const ImagenUsuario = require('./ImagenUsuario');
 const Promocion = require('./Promocion');
 const CompraPromocion = require('./CompraPromocion');
 const CicloFacturacion = require('./CicloFacturacion');
+const TokenRevocado = require('./TokenRevocado');
 
 // Inicializar modelos
 const role = Role(sequelize, DataTypes);
@@ -40,6 +41,7 @@ const imagenUsuario = ImagenUsuario(sequelize, DataTypes);
 const promocion = Promocion(sequelize, DataTypes);
 const compraPromocion = CompraPromocion(sequelize, DataTypes);
 const cicloFacturacion = CicloFacturacion(sequelize, DataTypes);
+const tokenRevocado = TokenRevocado(sequelize, DataTypes);
 
 // Definir asociaciones
 // Role -> Usuario
@@ -138,4 +140,5 @@ module.exports = {
   Promocion: promocion,
   CompraPromocion: compraPromocion,
   CicloFacturacion: cicloFacturacion,
+  TokenRevocado: tokenRevocado,
 };

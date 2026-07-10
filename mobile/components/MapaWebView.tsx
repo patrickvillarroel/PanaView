@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   Linking,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -16,6 +17,9 @@ import { WebView, WebViewMessageEvent } from 'react-native-webview';
 import lugaresService from '../services/lugaresService';
 import negociosService from '../services/negociosService';
 import { Lugar, Negocio } from '../types';
+import { BASE_URL } from '../constants/config';
+import { useIdioma } from '../context/LanguageContext';
+import { TextosApp } from '../constants/i18n';
 
 const RADIO_BUSQUEDA = 500; // En desarrollo: 50000 para ver todo Panamá
 const DISTANCIA_RECONSULTA = 100;
@@ -70,6 +74,9 @@ type PuntoMapa = {
   latitud: number;
   longitud: number;
   distancia_metros?: number;
+  imagen?: string | null;
+  calificacion_promedio?: number;
+  total_resenas?: number;
 };
 
 const MAPA_HTML = `
@@ -104,6 +111,18 @@ const MAPA_HTML = `
     @keyframes popupSlideUp {
       from { opacity: 0; transform: translateY(12px); }
       to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Anillo que pulsa alrededor del marcador seleccionado, sincronizado
+       con el paneo suave hacia su ubicación. */
+    @keyframes markerPulso {
+      0%   { box-shadow: 0 4px 14px rgba(0,0,0,.30), 0 0 0 0 rgba(255,255,255,0.75); }
+      70%  { box-shadow: 0 4px 14px rgba(0,0,0,.30), 0 0 0 14px rgba(255,255,255,0); }
+      100% { box-shadow: 0 4px 14px rgba(0,0,0,.30), 0 0 0 14px rgba(255,255,255,0); }
+    }
+
+    .marker-pulso {
+      animation: markerPulso 850ms cubic-bezier(.2,.7,.3,1);
     }
 
     html, body {
@@ -190,6 +209,13 @@ const MAPA_HTML = `
       overflow: hidden;
     }
 
+    .popup-photo {
+      display: block;
+      width: 100%;
+      height: 110px;
+      object-fit: cover;
+    }
+
     .popup-strip {
       height: 4px;
       width: 100%;
@@ -215,10 +241,29 @@ const MAPA_HTML = `
       margin-bottom: 5px;
     }
 
+    .popup-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
     .popup-dist {
       font-size: 12px;
       color: #5F6368;
-      margin-bottom: 12px;
+    }
+
+    .popup-rating {
+      font-size: 12px;
+      font-weight: 700;
+      color: #202124;
+      white-space: nowrap;
+    }
+
+    .popup-rating i {
+      color: #F5A623;
+      margin-right: 2px;
     }
 
     .popup-action {
@@ -257,6 +302,7 @@ const MAPA_HTML = `
     body.dark .popup-card                    { background: #1F2937; }
     body.dark .popup-name                    { color: #E8EAED; }
     body.dark .popup-dist                    { color: #9AA0A6; }
+    body.dark .popup-rating                  { color: #E8EAED; }
     body.dark .marker-label                  { background: rgba(31,41,55,0.95); box-shadow: 0 1px 6px rgba(0,0,0,0.42); }
   </style>
 </head>
@@ -328,6 +374,8 @@ const MAPA_HTML = `
       function iniciarMapa() {
       var PUNTOS_INICIALES = ${JSON.stringify(PUNTOS_INICIALES)};
       var COLORES_CATEGORIA = ${JSON.stringify(COLORES_CATEGORIA)};
+      // Textos localizables inyectados desde React Native (window.setTextos).
+      var TEXTOS = { verDetalle: 'Ver detalle →', distanciaNoDisponible: 'Distancia no disponible' };
       var map;
       var marcadorUsuario = null;
       var anilloAccuracy = null;
@@ -380,7 +428,10 @@ const MAPA_HTML = `
           categoria: lugar.categoria || { nombre: 'Turismo', icono: '' },
           latitud: Number(lugar.latitud != null ? lugar.latitud : lugar.lat),
           longitud: Number(lugar.longitud != null ? lugar.longitud : lugar.lng),
-          distancia_metros: lugar.distancia_metros
+          distancia_metros: lugar.distancia_metros,
+          imagen: lugar.imagen || null,
+          calificacion_promedio: lugar.calificacion_promedio,
+          total_resenas: lugar.total_resenas
         };
       }
 
@@ -401,7 +452,7 @@ const MAPA_HTML = `
         if (distancia == null && userLatLng) {
           distancia = distanciaMetros(userLatLng, { lat: lugar.latitud, lng: lugar.longitud });
         }
-        if (distancia == null || isNaN(distancia)) return 'Distancia no disponible';
+        if (distancia == null || isNaN(distancia)) return TEXTOS.distanciaNoDisponible;
         return distancia >= 1000 ? (distancia / 1000).toFixed(1) + ' km' : Math.round(distancia) + ' m';
       }
 
@@ -414,7 +465,7 @@ const MAPA_HTML = `
           'animation:markerBounce 400ms cubic-bezier(.2,.8,.25,1) ' + delay + 'ms both' +
           '">' +
           '<div class="marker-label" style="color:' + color + '">' + escapeHtml(nombreCorto) + '</div>' +
-          '<div style="' +
+          '<div class="marker-circulo" style="' +
           'width:40px;height:40px;border-radius:50%;' +
           'background:' + color + ';border:3px solid #fff;' +
           'box-shadow:0 4px 14px rgba(0,0,0,.30);' +
@@ -429,22 +480,48 @@ const MAPA_HTML = `
           '</div>';
       }
 
+      function ratingHtml(lugar) {
+        var promedio = Number(lugar.calificacion_promedio);
+        var total = Number(lugar.total_resenas);
+        if (!isFinite(promedio) || promedio <= 0) return '';
+        var totalTexto = isFinite(total) && total > 0 ? ' (' + total + ')' : '';
+        return '<div class="popup-rating">' +
+          '<i class="fa-solid fa-star"></i> ' + promedio.toFixed(1) + totalTexto +
+          '</div>';
+      }
+
       function popupHtml(lugar, color) {
         var categoria = categoriaNombre(lugar);
         var dist = textoDistancia(lugar);
+        var foto = lugar.imagen
+          ? '<img class="popup-photo" src="' + escapeHtml(lugar.imagen) + '" />'
+          : '';
         return '<div class="popup-card">' +
+          foto +
           '<div class="popup-strip" style="background:' + color + '"></div>' +
           '<div class="popup-inner">' +
           '<div class="popup-cat" style="color:' + color + '">' + escapeHtml(categoria) + '</div>' +
           '<div class="popup-name">' + escapeHtml(lugar.nombre) + '</div>' +
-          '<div class="popup-dist">' + escapeHtml(dist) + '</div>' +
-          '<button class="popup-action" style="background:' + color + '" data-lugar-id="' + escapeHtml(lugar.id) + '" data-tipo="' + escapeHtml(lugar.tipo) + '">Ver detalle →</button>' +
+          '<div class="popup-meta">' +
+          '<span class="popup-dist">' + escapeHtml(dist) + '</span>' +
+          ratingHtml(lugar) +
+          '</div>' +
+          '<button class="popup-action" style="background:' + color + '" data-lugar-id="' + escapeHtml(lugar.id) + '" data-tipo="' + escapeHtml(lugar.tipo) + '">' + escapeHtml(TEXTOS.verDetalle) + '</button>' +
           '</div>' +
           '</div>';
       }
 
       window.openPunto = function (id, tipo) {
         postToRN({ type: tipo === 'negocio' ? 'OPEN_NEGOCIO' : 'OPEN_LUGAR', id: id });
+      };
+
+      // Actualiza los textos localizables del mapa (popups, distancia).
+      window.setTextos = function (nuevos) {
+        try {
+          if (nuevos && typeof nuevos === 'object') {
+            TEXTOS = Object.assign({}, TEXTOS, nuevos);
+          }
+        } catch (error) {}
       };
 
       document.addEventListener('click', function (event) {
@@ -502,6 +579,79 @@ const MAPA_HTML = `
         }
       };
 
+      // La barra de búsqueda + chips y el panel inferior + FABs se dibujan en React Native
+      // ENCIMA del WebView, así que Leaflet no sabe que existen: su autoPan por defecto
+      // solo evita los bordes del mapa, no esa zona tapada. Por eso el popup del marcador
+      // se centra manualmente dejando ese espacio libre arriba y abajo.
+      var MARGEN_MAPA_SUPERIOR = 118;  // alto aprox. del buscador + chips de filtro
+      var MARGEN_MAPA_INFERIOR = 210;  // alto aprox. del panel inferior + botones flotantes
+      var ALTURA_POPUP_ESTIMADA = 300; // tarjeta del popup (con foto) + separación hasta el marcador
+
+      // Paneo animado suave. Recibe un callback que se dispara cuando el
+      // mapa termina de moverse (o de inmediato si ya estaba en destino),
+      // para poder abrir el popup DESPUÉS del paneo en vez de al mismo
+      // tiempo — así nunca compiten dos animaciones de Leaflet a la vez
+      // (eso era lo que hacía que antes el paneo se sintiera brusco/se
+      // descartara silenciosamente cuando el popup ya estaba abierto).
+      function centrarEnPunto(lat, lng, alTerminar) {
+        try {
+          var zoom = map.getZoom();
+          var mapSize = map.getSize();
+          var alturaSegura = mapSize.y - MARGEN_MAPA_SUPERIOR - MARGEN_MAPA_INFERIOR;
+          var objetivoY = MARGEN_MAPA_SUPERIOR + (alturaSegura + ALTURA_POPUP_ESTIMADA) / 2;
+          objetivoY = Math.min(
+            Math.max(objetivoY, MARGEN_MAPA_SUPERIOR + 20),
+            mapSize.y - MARGEN_MAPA_INFERIOR - 20
+          );
+
+          var desplazamientoY = mapSize.y / 2 - objetivoY;
+          var puntoObjetivo = map.project([lat, lng], zoom);
+          var puntoCentro = puntoObjetivo.add([0, desplazamientoY]);
+          var latLngCentro = map.unproject(puntoCentro, zoom);
+
+          var yaEjecutado = false;
+          function ejecutarUnaVez() {
+            if (yaEjecutado) return;
+            yaEjecutado = true;
+            if (typeof alTerminar === 'function') alTerminar();
+          }
+
+          if (typeof alTerminar === 'function') {
+            map.once('moveend', ejecutarUnaVez);
+            // Red de seguridad: si por lo que sea 'moveend' no dispara
+            // (p. ej. el destino coincide exactamente con el actual),
+            // igual abrimos el popup poco después de iniciar el paneo.
+            setTimeout(ejecutarUnaVez, 550);
+          }
+
+          map.setView(latLngCentro, zoom, { animate: true, duration: 0.5, easeLinearity: 0.25 });
+        } catch (error) {
+          reportError(error);
+          if (typeof alTerminar === 'function') alTerminar();
+        }
+      }
+
+      // Se abre manualmente (en vez de bindPopup + autoOpen) para controlar que
+      // aparezca recién cuando el paneo terminó, evitando el choque de dos
+      // animaciones de Leaflet a la vez. Una instancia nueva por apertura hace
+      // que openOn() reemplace la anterior y la entrada (popupSlideUp) se
+      // reproduzca de nuevo cada vez, en vez de solo la primera.
+      function abrirPopupLugar(lugar, color) {
+        L.popup({ closeButton: false, offset: [0, -10], autoPan: false })
+          .setLatLng([lugar.latitud, lugar.longitud])
+          .setContent(popupHtml(lugar, color))
+          .openOn(map);
+      }
+
+      function pulsarMarcador(marker) {
+        var el = marker.getElement && marker.getElement();
+        var circulo = el && el.querySelector('.marker-circulo');
+        if (!circulo) return;
+        circulo.classList.remove('marker-pulso');
+        void circulo.offsetWidth; // fuerza reflow para poder reiniciar la animación
+        circulo.classList.add('marker-pulso');
+      }
+
       window.cargarMarcadores = function (lugaresJSON) {
         try {
           marcadoresLayer.clearLayers();
@@ -522,8 +672,11 @@ const MAPA_HTML = `
               })
             });
 
-            marker.bindPopup(popupHtml(lugar, color), { closeButton: false, offset: [0, -10] });
             marker.on('click', function () {
+              pulsarMarcador(marker);
+              centrarEnPunto(lugar.latitud, lugar.longitud, function () {
+                abrirPopupLugar(lugar, color);
+              });
               postToRN({ type: 'MARKER_TAP', id: lugar.id, nombre: lugar.nombre });
             });
             marcadoresLayer.addLayer(marker);
@@ -707,6 +860,10 @@ const MAPA_HTML = `
 </html>
 `;
 
+// Referencia estable: un objeto nuevo en cada render hace que WebView recargue el mapa
+// (por ejemplo, en cada tecla escrita en el buscador), perdiendo marcadores/zoom.
+const WEBVIEW_SOURCE = { html: MAPA_HTML };
+
 interface Props {
   onLugarPress: (id: string) => void;
   onNegocioPress?: (id: string) => void;
@@ -737,6 +894,7 @@ function aplicarFiltro(puntos: PuntoMapa[], filtro: string): PuntoMapa[] {
 }
 
 export default function MapaWebView({ onLugarPress, onNegocioPress }: Props) {
+  const { t, idioma } = useIdioma();
   const [isDark, setIsDark] = useState(false);
   const ref = useRef<WebView>(null);
   const watcherRef = useRef<Location.LocationSubscription | null>(null);
@@ -807,8 +965,8 @@ export default function MapaWebView({ onLugarPress, onNegocioPress }: Props) {
               break;
             }
             Alert.alert(
-              'Negocio cercano',
-              'Este restaurante aparece por cercan\u00eda. El detalle de negocios todav\u00eda no tiene pantalla individual.'
+              t.mapa.negocioCercano,
+              t.mapa.negocioCercanoDesc
             );
             break;
           case 'MAP_READY':
@@ -819,16 +977,16 @@ export default function MapaWebView({ onLugarPress, onNegocioPress }: Props) {
             console.log('Marker tap:', data.id, data.nombre);
             break;
           case 'ERROR':
-            Alert.alert('Error del mapa', data.mensaje || 'Ocurri\u00f3 un error inesperado');
+            Alert.alert(t.mapa.errorMapa, data.mensaje || t.mapa.errorMapaInesperado);
             break;
           default:
             break;
         }
       } catch {
-        Alert.alert('Error del mapa', 'No se pudo leer un mensaje del mapa');
+        Alert.alert(t.mapa.errorMapa, t.mapa.errorMapaInesperado);
       }
     },
-    [enviarPosicionAlMapa, onLugarPress]
+    [enviarPosicionAlMapa, onLugarPress, t]
   );
 
   useEffect(() => {
@@ -870,8 +1028,8 @@ export default function MapaWebView({ onLugarPress, onNegocioPress }: Props) {
       } catch (error) {
         setPermiso('denegado');
         Alert.alert(
-          'Ubicaci\u00f3n no disponible',
-          error instanceof Error ? error.message : 'No se pudo iniciar la ubicaci\u00f3n'
+          t.mapa.ubicacionDesactivada,
+          error instanceof Error ? error.message : t.mapa.ubicacionDesactivadaDesc
         );
       }
     }
@@ -923,7 +1081,7 @@ export default function MapaWebView({ onLugarPress, onNegocioPress }: Props) {
           }
         } else {
           // error del servidor — mostrar toast temporal
-          const msg = error?.response?.data?.message || 'Error al conectar con el servidor';
+          const msg = error?.response?.data?.message || t.mapa.errorConectar;
           setErrorApi(msg);
         }
       } finally {
@@ -957,7 +1115,7 @@ export default function MapaWebView({ onLugarPress, onNegocioPress }: Props) {
         actualizarMapaConFiltro(puntos);
         inyectar(`window.ajustarVistaParaResultados(${JSON.stringify(JSON.stringify(puntos))});`);
       } catch (error: any) {
-        const msg = error?.response?.data?.message || 'Error al buscar';
+        const msg = error?.response?.data?.message || t.mapa.errorBuscar;
         setErrorApi(msg);
       } finally {
         setBuscando(false);
@@ -1027,6 +1185,20 @@ export default function MapaWebView({ onLugarPress, onNegocioPress }: Props) {
     inyectar(`window.setTema(${isDark});`);
   }, [isDark, mapaListo, inyectar]);
 
+  // Inyecta los textos localizables del mapa y regenera los popups al cambiar
+  // el idioma (o al montar) para que "Ver detalle" y la distancia se traduzcan.
+  useEffect(() => {
+    if (!mapaListo) return;
+    const textos = {
+      verDetalle: t.mapa.verDetalle,
+      distanciaNoDisponible: t.mapa.distanciaNoDisponible,
+    };
+    inyectar(`window.setTextos(${JSON.stringify(textos)});`);
+    if (puntosBaseRef.current.length > 0) {
+      enviarLugaresAlMapa(aplicarFiltro(puntosBaseRef.current, filtroActivo));
+    }
+  }, [idioma, mapaListo, inyectar, t, filtroActivo, enviarLugaresAlMapa]);
+
   useEffect(() => {
     if (puntosBaseRef.current.length > 0) {
       const filtrados = aplicarFiltro(puntosBaseRef.current, filtroActivo);
@@ -1067,7 +1239,7 @@ export default function MapaWebView({ onLugarPress, onNegocioPress }: Props) {
       />
       <WebView
         ref={ref}
-        source={{ html: MAPA_HTML }}
+        source={WEBVIEW_SOURCE}
         style={styles.webview}
         originWhitelist={['*']}
         javaScriptEnabled
@@ -1090,7 +1262,7 @@ export default function MapaWebView({ onLugarPress, onNegocioPress }: Props) {
         <View style={styles.pilulaCargaWrapper}>
           <View style={[styles.pilulaCarga, isDark && { backgroundColor: '#1F2937' }]}>
             <ActivityIndicator color="#1A73E8" size="small" />
-            <Text style={styles.pilulaCargaTexto}>Buscando sitios…</Text>
+            <Text style={styles.pilulaCargaTexto}>{t.mapa.buscandoSitios}</Text>
           </View>
         </View>
       )}
@@ -1128,12 +1300,13 @@ function BuscadorSuperior({
   isDark?: boolean;
   buscando?: boolean;
 }) {
+  const { t } = useIdioma();
   return (
     <View style={[styles.buscadorContenedor, isDark && { backgroundColor: 'rgba(31,41,55,0.95)' }]}>
       <Ionicons name="search-outline" size={18} color={isDark ? '#9AA0A6' : '#5F6368'} style={styles.buscadorIcono} />
       <TextInput
         style={[styles.buscadorInput, isDark && { color: '#E8EAED', backgroundColor: 'transparent' }]}
-        placeholder="Buscar sitios tur\u00edsticos o negocios..."
+        placeholder={t.mapa.buscarPlaceholder}
         placeholderTextColor={isDark ? '#6B7280' : '#9AA0A6'}
         value={value}
         onChangeText={onChange}
@@ -1153,12 +1326,23 @@ function BuscadorSuperior({
   );
 }
 
-const FILTROS: { clave: 'todos' | 'lugares' | 'restaurantes' | 'tiendas'; label: string; icono: string }[] = [
-  { clave: 'todos', label: 'Todos', icono: 'apps-outline' },
-  { clave: 'lugares', label: 'Sitios', icono: 'landmark-outline' },
-  { clave: 'restaurantes', label: 'Restaurantes', icono: 'restaurant-outline' },
-  { clave: 'tiendas', label: 'Tiendas', icono: 'storefront-outline' },
+type ClaveFiltro = 'todos' | 'lugares' | 'restaurantes' | 'tiendas';
+
+const FILTROS: { clave: ClaveFiltro; icono: string }[] = [
+  { clave: 'todos', icono: 'apps-outline' },
+  { clave: 'lugares', icono: 'trail-sign-outline' },
+  { clave: 'restaurantes', icono: 'restaurant-outline' },
+  { clave: 'tiendas', icono: 'storefront-outline' },
 ];
+
+function etiquetaFiltro(t: TextosApp, clave: ClaveFiltro): string {
+  switch (clave) {
+    case 'lugares': return t.mapa.filtroSitios;
+    case 'restaurantes': return t.mapa.filtroRestaurantes;
+    case 'tiendas': return t.mapa.filtroTiendas;
+    default: return t.mapa.filtroTodos;
+  }
+}
 
 function FiltroChips({
   activo,
@@ -1166,11 +1350,17 @@ function FiltroChips({
   isDark,
 }: {
   activo: string;
-  onChange: (filtro: 'todos' | 'lugares' | 'restaurantes' | 'tiendas') => void;
+  onChange: (filtro: ClaveFiltro) => void;
   isDark?: boolean;
 }) {
+  const { t } = useIdioma();
   return (
-    <View style={[styles.filtroContenedor, isDark && { backgroundColor: 'transparent' }]}>
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={[styles.filtroContenedor, isDark && { backgroundColor: 'transparent' }]}
+      contentContainerStyle={styles.filtroContenido}
+    >
       {FILTROS.map((f) => {
         const selected = activo === f.clave;
         return (
@@ -1198,12 +1388,12 @@ function FiltroChips({
                 isDark && !selected && { color: '#D1D5DB' },
               ]}
             >
-              {f.label}
+              {etiquetaFiltro(t, f.clave)}
             </Text>
           </TouchableOpacity>
         );
       })}
-    </View>
+    </ScrollView>
   );
 }
 
@@ -1238,11 +1428,12 @@ function ToggleTema({ isDark, onToggle }: { isDark: boolean; onToggle: () => voi
 }
 
 function BannerOffline() {
+  const { t } = useIdioma();
   return (
     <View style={styles.bannerOffline}>
       <Ionicons name="cloud-offline-outline" size={18} color="#fff" />
       <Text style={styles.bannerOfflineTexto}>
-        Sin conexión — mostrando último estado guardado
+        {t.mapa.sinConexion}
       </Text>
     </View>
   );
@@ -1258,29 +1449,31 @@ function ToastError({ mensaje }: { mensaje: string }) {
 }
 
 function BannerSinPermiso({ isDark }: { isDark?: boolean }) {
+  const { t } = useIdioma();
   return (
     <View style={[styles.bannerPermiso, isDark && { backgroundColor: '#1F2937', borderLeftColor: '#1A73E8' }]}>
       <View style={[styles.bannerIconoWrap, isDark && { backgroundColor: 'rgba(26,115,232,0.15)' }]}>
         <Text style={styles.bannerIcono}>{'\ud83d\udccd'}</Text>
       </View>
       <View style={styles.bannerTextoWrap}>
-        <Text style={[styles.bannerTitulo, isDark && { color: '#E8EAED' }]}>{'Ubicaci\u00f3n desactivada'}</Text>
-        <Text style={[styles.bannerTexto, isDark && { color: '#9AA0A6' }]}>{'Activa tu ubicaci\u00f3n para explorar sitios cercanos'}</Text>
+        <Text style={[styles.bannerTitulo, isDark && { color: '#E8EAED' }]}>{t.mapa.ubicacionDesactivada}</Text>
+        <Text style={[styles.bannerTexto, isDark && { color: '#9AA0A6' }]}>{t.mapa.ubicacionDesactivadaDesc}</Text>
       </View>
       <TouchableOpacity style={styles.bannerBoton} onPress={() => Linking.openSettings()}>
-        <Text style={styles.bannerBotonTexto}>{'Activar'}</Text>
+        <Text style={styles.bannerBotonTexto}>{t.mapa.activar}</Text>
       </TouchableOpacity>
     </View>
   );
 }
 
 function BadgePosicion({ coordenadas, isDark }: { coordenadas: CoordenadasUsuario | null; isDark?: boolean }) {
+  const { t } = useIdioma();
   if (!coordenadas) return null;
   const handlePress = () => {
     const texto = `Lat: ${coordenadas.lat}\nLng: ${coordenadas.lng}\nAccuracy: ${Math.round(coordenadas.accuracy)}m`;
-    Alert.alert('Tus coordenadas GPS', texto, [
-      { text: 'Copiar', onPress: () => console.log(texto) },
-      { text: 'Cerrar' }
+    Alert.alert(t.mapa.tusCoordenadas, texto, [
+      { text: t.mapa.copiar, onPress: () => console.log(texto) },
+      { text: t.comun.cerrar }
     ]);
   };
   return (
@@ -1299,12 +1492,14 @@ function BadgePosicion({ coordenadas, isDark }: { coordenadas: CoordenadasUsuari
   );
 }
 
-const ETIQUETA_FILTRO: Record<string, string> = {
-  todos: 'Todos los sitios',
-  lugares: 'Sitios tur\u00edsticos',
-  restaurantes: 'Restaurantes',
-  tiendas: 'Tiendas',
-};
+function etiquetaFiltroPanel(t: TextosApp, clave: string): string {
+  switch (clave) {
+    case 'lugares': return t.mapa.etiquetaSitios;
+    case 'restaurantes': return t.mapa.etiquetaRestaurantes;
+    case 'tiendas': return t.mapa.etiquetaTiendas;
+    default: return t.mapa.etiquetaTodos;
+  }
+}
 
 function PanelInferior({
   onCentrar,
@@ -1323,6 +1518,7 @@ function PanelInferior({
   modoBusqueda?: boolean;
   filtroActivo?: string;
 }) {
+  const { t } = useIdioma();
   return (
     <View style={[
       styles.panelInferior,
@@ -1353,10 +1549,12 @@ function PanelInferior({
           <View style={styles.infoSeparador} />
           <View style={styles.infoTextos}>
             <Text style={styles.infoLabel}>
-              {cantidad === 1 ? (modoBusqueda ? 'resultado' : 'sitio cercano') : (modoBusqueda ? 'resultados' : 'sitios cercanos')}
+              {cantidad === 1
+                ? (modoBusqueda ? t.mapa.resultadoSingular : t.mapa.sitioCercanoSingular)
+                : (modoBusqueda ? t.mapa.resultadoPlural : t.mapa.sitioCercanoPlural)}
             </Text>
             <Text style={styles.infoSubLabel}>
-              {modoBusqueda ? 'B\u00fasqueda activa' : (ETIQUETA_FILTRO[filtroActivo || 'todos'] || 'Todos los sitios')}
+              {modoBusqueda ? t.mapa.busquedaActiva : etiquetaFiltroPanel(t, filtroActivo || 'todos')}
             </Text>
           </View>
         </LinearGradient>
@@ -1378,6 +1576,13 @@ function PanelInferior({
   );
 }
 
+function imagenPortadaUrl(imagenes?: { url: string; es_portada: boolean }[]): string | null {
+  if (!imagenes?.length) return null;
+  const portada = imagenes.find((i) => i.es_portada) ?? imagenes[0];
+  if (!portada?.url) return null;
+  return portada.url.startsWith('http') ? portada.url : `${BASE_URL}${portada.url}`;
+}
+
 function combinarPuntosCercanos(lugares: Lugar[], negocios: Negocio[]): PuntoMapa[] {
   const puntosLugar = lugares.map((lugar) => ({
     id: lugar.id,
@@ -1391,6 +1596,9 @@ function combinarPuntosCercanos(lugares: Lugar[], negocios: Negocio[]): PuntoMap
     latitud: Number(lugar.latitud),
     longitud: Number(lugar.longitud),
     distancia_metros: lugar.distancia_metros,
+    imagen: imagenPortadaUrl(lugar.imagenes),
+    calificacion_promedio: lugar.calificacion_promedio,
+    total_resenas: lugar.total_resenas,
   }));
 
   const puntosNegocio = negocios.map((negocio) => ({
@@ -1405,6 +1613,9 @@ function combinarPuntosCercanos(lugares: Lugar[], negocios: Negocio[]): PuntoMap
     latitud: Number(negocio.latitud),
     longitud: Number(negocio.longitud),
     distancia_metros: negocio.distancia_metros,
+    imagen: imagenPortadaUrl(negocio.imagenes),
+    calificacion_promedio: negocio.calificacion_promedio,
+    total_resenas: negocio.total_resenas,
   }));
 
   return [...puntosLugar, ...puntosNegocio]
@@ -1723,8 +1934,11 @@ const styles = StyleSheet.create({
     left: 16,
     right: 16,
     zIndex: 24,
+  },
+  filtroContenido: {
     flexDirection: 'row',
     gap: 8,
+    paddingRight: 16,
   },
   filtroChip: {
     flexDirection: 'row',

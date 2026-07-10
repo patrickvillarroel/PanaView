@@ -85,6 +85,17 @@ module.exports = (sequelize, DataTypes) => {
       type: DataTypes.ENUM('quincenal', 'mensual'),
       defaultValue: 'mensual',
     },
+    // Customer de Stripe donde quedan guardados los métodos de pago del negocio.
+    stripe_customer_id: {
+      type: DataTypes.STRING(255),
+      allowNull: true,
+    },
+    // Si está en true y hay un método de pago guardado, el cron de facturación
+    // intenta cobrar automáticamente cada ciclo en vez de esperar pago manual.
+    renovacion_automatica: {
+      type: DataTypes.BOOLEAN,
+      defaultValue: false,
+    },
   }, {
     tableName: 'negocios',
     timestamps: false,

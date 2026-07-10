@@ -1,7 +1,9 @@
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
+const crypto = require('crypto');
+const { Op } = require('sequelize');
 const { OAuth2Client } = require('google-auth-library');
-const { Usuario, Lugar, CategoriaLugar, ImagenLugar, Negocio, CategoriaNegocio, ImagenNegocio } = require('../models');
+const { Usuario, Lugar, CategoriaLugar, ImagenLugar, Negocio, CategoriaNegocio, ImagenNegocio, TokenRevocado } = require('../models');
 const { success, error } = require('../utils/responseHelper');
 
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
@@ -360,10 +362,33 @@ async function googleLogin(req, res, next) {
   }
 }
 
+// Cerrar sesión: revoca el token actual (queda inutilizable aunque no haya expirado).
+async function logout(req, res, next) {
+  try {
+    const token = req.token;
+    const decoded = jwt.decode(token);
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+
+    await TokenRevocado.findOrCreate({
+      where: { token_hash: tokenHash },
+      defaults: { expira_en: new Date(decoded.exp * 1000) },
+    });
+
+    // Aprovechamos el logout (poco frecuente, barato) para limpiar entradas
+    // ya vencidas y que la tabla de revocados no crezca sin límite.
+    TokenRevocado.destroy({ where: { expira_en: { [Op.lt]: new Date() } } }).catch(() => {});
+
+    return success(res, { mensaje: 'Sesión cerrada' });
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   register,
   login,
   googleLogin,
   me,
   updateMe,
+  logout,
 };

@@ -23,6 +23,10 @@ module.exports = (sequelize, DataTypes) => {
         notEmpty: true,
       },
     },
+    descripcion_en: {
+      type: DataTypes.TEXT,
+      allowNull: true,
+    },
     historia: {
       type: DataTypes.TEXT,
       allowNull: true,
@@ -53,6 +57,14 @@ module.exports = (sequelize, DataTypes) => {
     },
     provincia: {
       type: DataTypes.STRING(80),
+      allowNull: true,
+    },
+    telefono: {
+      type: DataTypes.STRING(20),
+      allowNull: true,
+    },
+    horario: {
+      type: DataTypes.STRING(200),
       allowNull: true,
     },
     audio_url: {

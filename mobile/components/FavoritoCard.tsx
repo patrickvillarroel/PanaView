@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { LugarFavoritoResumen, NegocioFavoritoResumen } from '../types';
 import { COLORES, BASE_URL } from '../constants/config';
+import { useIdioma } from '../context/LanguageContext';
 
 interface FavoritoCardProps {
   lugar: LugarFavoritoResumen | NegocioFavoritoResumen;
@@ -11,6 +12,7 @@ interface FavoritoCardProps {
 }
 
 export default function FavoritoCard({ lugar, onPress }: FavoritoCardProps) {
+  const { t } = useIdioma();
   const imgPortada = lugar.imagen_portada
     ? lugar.imagen_portada.startsWith('http') ? lugar.imagen_portada : `${BASE_URL}${lugar.imagen_portada}`
     : null;
@@ -22,7 +24,7 @@ export default function FavoritoCard({ lugar, onPress }: FavoritoCardProps) {
     .join('')
     .toUpperCase();
 
-  const categoria = lugar.categoria?.nombre ?? 'Lugar guardado';
+  const categoria = lugar.categoria?.nombre ?? t.guardados.lugarGuardado;
   const ubicacion = lugar.direccion || ('provincia' in lugar ? lugar.provincia : undefined) || categoria;
 
   return (

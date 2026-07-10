@@ -25,6 +25,7 @@ import favoritosService from '../../services/favoritosService';
 import authService from '../../services/authService';
 import resenasService from '../../services/resenasService';
 import { useAuth } from '../../context/AuthContext';
+import { useIdioma } from '../../context/LanguageContext';
 import { COLORES, ESPACIADO, TAMAÑOS, BORDES, BASE_URL } from '../../constants/config';
 import LoadingOverlay from '../../components/LoadingOverlay';
 import StarRating from '../../components/StarRating';
@@ -76,6 +77,7 @@ export default function LugarDetailScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { isAuthenticated } = useAuth();
+  const { t, idioma } = useIdioma();
 
   const [lugar, setLugar] = useState<Lugar | null>(null);
   const [cargando, setCargando] = useState(true);
@@ -87,7 +89,7 @@ export default function LugarDetailScreen() {
   const [esFavorito, setEsFavorito] = useState(false);
   const [cargandoFavorito, setCargandoFavorito] = useState(false);
   const [hablando, setHablando] = useState(false);
-  const [idiomaAudio, setIdiomaAudio] = useState<'es' | 'en'>('es');
+  const [idiomaAudio, setIdiomaAudio] = useState<'es' | 'en'>(idioma);
 
   const audioUrlResuelta = lugar?.audio_url
     ? (lugar.audio_url.startsWith('http') ? lugar.audio_url : `${BASE_URL}${lugar.audio_url}`)
@@ -122,7 +124,7 @@ export default function LugarDetailScreen() {
       const data = await lugaresService.getLugarById(id);
       setLugar(data);
     } catch (err: any) {
-      setError(err.message || 'Error al cargar el lugar');
+      setError(err.message || t.lugar.errorCargar);
     } finally {
       setCargando(false);
     }
@@ -143,7 +145,7 @@ export default function LugarDetailScreen() {
 
   const handleToggleFavorito = async () => {
     if (!isAuthenticated || !lugar) {
-      Alert.alert('Inicia sesión', 'Debes iniciar sesión para guardar lugares.');
+      Alert.alert(t.comun.inicioSesionRequerido, t.lugar.inicioSesionGuardar);
       return;
     }
 
@@ -152,7 +154,7 @@ export default function LugarDetailScreen() {
       const siguienteEstado = await favoritosService.toggleFavorito(lugar.id);
       setEsFavorito(siguienteEstado);
     } catch (err: any) {
-      Alert.alert('Error', err.message || 'No se pudo actualizar el favorito');
+      Alert.alert(t.comun.error, err.message || t.lugar.errorFavorito);
     } finally {
       setGuardando(false);
     }
@@ -200,7 +202,7 @@ export default function LugarDetailScreen() {
 
   const handleAgregarResena = async () => {
     if (!lugar || !comentario.trim()) {
-      Alert.alert('Error', 'Por favor escribe un comentario');
+      Alert.alert(t.comun.error, t.lugar.escribeComentario);
       return;
     }
     try {
@@ -214,23 +216,23 @@ export default function LugarDetailScreen() {
       setCalificacion(5);
       setModalResena(false);
       await obtenerLugar();
-      Alert.alert('¡Publicada!', 'Tu reseña ha sido publicada exitosamente');
+      Alert.alert(t.lugar.resenaPublicada, t.lugar.resenaPublicadaDesc);
     } catch (err: any) {
-      Alert.alert('Error', err.message);
+      Alert.alert(t.comun.error, err.message);
     } finally {
       setGuardando(false);
     }
   };
 
-  if (cargando) return <LoadingOverlay visible mensaje="Cargando lugar..." />;
+  if (cargando) return <LoadingOverlay visible mensaje={t.lugar.cargandoLugar} />;
 
   if (error || !lugar) {
     return (
       <View style={styles.estadoError}>
         <Ionicons name="alert-circle-outline" size={56} color={COLORES.error} />
-        <Text style={styles.textoError}>{error ?? 'Lugar no encontrado'}</Text>
+        <Text style={styles.textoError}>{error ?? t.lugar.lugarNoEncontrado}</Text>
         <TouchableOpacity style={styles.botonVolver} onPress={() => router.back()}>
-          <Text style={styles.botonVolverTexto}>Volver</Text>
+          <Text style={styles.botonVolverTexto}>{t.comun.volver}</Text>
         </TouchableOpacity>
       </View>
     );
@@ -247,6 +249,11 @@ export default function LugarDetailScreen() {
         ? `${Math.round(lugar.distancia_metros)} m`
         : `${(lugar.distancia_metros / 1000).toFixed(1)} km`
       : null;
+
+  const descripcionMostrada =
+    idioma === 'en' && lugar.descripcion_en?.trim() ? lugar.descripcion_en : lugar.descripcion;
+  const historiaMostrada =
+    idioma === 'en' && lugar.historia_en?.trim() ? lugar.historia_en : lugar.historia;
 
   const textoAudioGuia = (lugar.historia || lugar.descripcion || '').trim();
   const tieneAudioGuia = Boolean(audioUrlResuelta) || Boolean(textoAudioGuia);
@@ -324,7 +331,7 @@ export default function LugarDetailScreen() {
             ) : (
               <View style={styles.statItem}>
                 <Ionicons name="star-outline" size={17} color={COLORES.textoBorrado} />
-                <Text style={styles.statEtiqueta}>Sin calificación</Text>
+                <Text style={styles.statEtiqueta}>{t.lugar.sinCalificacion}</Text>
               </View>
             )}
 
@@ -334,7 +341,7 @@ export default function LugarDetailScreen() {
                 <View style={styles.statItem}>
                   <Ionicons name="navigate-outline" size={15} color={COLORES.secundario} />
                   <Text style={styles.statValor}>{distanciaTexto}</Text>
-                  <Text style={styles.statEtiqueta}>de ti</Text>
+                  <Text style={styles.statEtiqueta}>{t.lugar.deTi}</Text>
                 </View>
               </>
             )}
@@ -352,19 +359,35 @@ export default function LugarDetailScreen() {
             )}
           </View>
 
-          {lugar.direccion && (
+          {(lugar.direccion || lugar.horario || lugar.telefono) && (
             <View style={styles.direccionRow}>
-              <Ionicons name="map-outline" size={13} color={COLORES.textoBorrado} />
-              <Text style={styles.direccionTexto}>{lugar.direccion}</Text>
+              {lugar.direccion && (
+                <View style={styles.infoOperativaFila}>
+                  <Ionicons name="map-outline" size={13} color={COLORES.textoBorrado} />
+                  <Text style={styles.direccionTexto}>{lugar.direccion}</Text>
+                </View>
+              )}
+              {lugar.horario && (
+                <View style={styles.infoOperativaFila}>
+                  <Ionicons name="time-outline" size={13} color={COLORES.textoBorrado} />
+                  <Text style={styles.direccionTexto}>{lugar.horario}</Text>
+                </View>
+              )}
+              {lugar.telefono && (
+                <View style={styles.infoOperativaFila}>
+                  <Ionicons name="call-outline" size={13} color={COLORES.textoBorrado} />
+                  <Text style={styles.direccionTexto}>{lugar.telefono}</Text>
+                </View>
+              )}
             </View>
           )}
 
           {/* Descripción */}
-          <SeccionTexto titulo="Descripción" texto={lugar.descripcion} />
+          <SeccionTexto titulo={t.lugar.descripcion} texto={descripcionMostrada} />
 
           {/* Historia */}
-          {lugar.historia ? (
-            <SeccionTexto titulo="Historia" texto={lugar.historia} />
+          {historiaMostrada ? (
+            <SeccionTexto titulo={t.lugar.historia} texto={historiaMostrada} />
           ) : null}
 
           {/* Audio */}
@@ -418,7 +441,7 @@ export default function LugarDetailScreen() {
                     color="#fff"
                   />
                   <Text style={styles.botonAudioTexto}>
-                    {reproduciendoAudioGuia ? 'Detener audioguía' : 'Escuchar audioguía'}
+                    {reproduciendoAudioGuia ? t.lugar.detenerAudioguia : t.lugar.escucharAudioguia}
                   </Text>
                 </LinearGradient>
               </TouchableOpacity>
@@ -428,7 +451,7 @@ export default function LugarDetailScreen() {
           {/* Galería */}
           {galeria.length > 0 && (
             <View style={styles.seccion}>
-              <Text style={styles.seccionTitulo}>Galería</Text>
+              <Text style={styles.seccionTitulo}>{t.lugar.galeria}</Text>
               <FlatList
                 data={galeria}
                 horizontal
@@ -445,7 +468,7 @@ export default function LugarDetailScreen() {
           {/* Reseñas */}
           <View style={styles.seccion}>
             <View style={styles.seccionHeader}>
-              <Text style={styles.seccionTitulo}>Reseñas</Text>
+              <Text style={styles.seccionTitulo}>{t.lugar.resenas}</Text>
               {isAuthenticated && (
                 <TouchableOpacity
                   style={styles.botonNuevaResena}
@@ -453,7 +476,7 @@ export default function LugarDetailScreen() {
                   activeOpacity={0.8}
                 >
                   <Ionicons name="add" size={16} color="#fff" />
-                  <Text style={styles.botonNuevaResenaTexto}>Añadir</Text>
+                  <Text style={styles.botonNuevaResenaTexto}>{t.lugar.anadir}</Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -466,7 +489,7 @@ export default function LugarDetailScreen() {
                     <View style={{ flex: 1 }}>
                       <Text style={styles.resenaNombre}>{r.usuario.nombre}</Text>
                       <Text style={styles.resenaFecha}>
-                        {new Date(r.creado_en).toLocaleDateString('es-PA', {
+                        {new Date(r.creado_en).toLocaleDateString(idioma === 'en' ? 'en-US' : 'es-PA', {
                           day: 'numeric',
                           month: 'short',
                           year: 'numeric',
@@ -484,7 +507,7 @@ export default function LugarDetailScreen() {
               <View style={styles.sinResenas}>
                 <Ionicons name="chatbubble-ellipses-outline" size={36} color={COLORES.acento} />
                 <Text style={styles.sinResenasTexto}>
-                  Sé el primero en dejar una reseña
+                  {t.lugar.seElPrimero}
                 </Text>
               </View>
             )}
@@ -499,7 +522,7 @@ export default function LugarDetailScreen() {
           style={styles.botonCompartir}
           onPress={() => {
             if (!isAuthenticated) {
-              Alert.alert('Inicia sesión', 'Debes iniciar sesión para escribir una reseña.');
+              Alert.alert(t.comun.inicioSesionRequerido, t.lugar.inicioSesionResena);
               return;
             }
             setModalResena(true);
@@ -517,7 +540,7 @@ export default function LugarDetailScreen() {
             style={styles.botonRutaInner}
           >
             <Ionicons name="navigate" size={18} color="#fff" />
-            <Text style={styles.botonRutaTexto}>Cómo llegar</Text>
+            <Text style={styles.botonRutaTexto}>{t.lugar.comoLlegar}</Text>
           </LinearGradient>
         </TouchableOpacity>
       </View>
@@ -529,22 +552,22 @@ export default function LugarDetailScreen() {
             <View style={styles.modalHandle} />
 
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitulo}>Nueva reseña</Text>
+              <Text style={styles.modalTitulo}>{t.lugar.nuevaResena}</Text>
               <TouchableOpacity onPress={() => setModalResena(false)}>
                 <Ionicons name="close" size={24} color={COLORES.texto} />
               </TouchableOpacity>
             </View>
 
             <View style={[styles.modalBody, { paddingBottom: Math.max(insets.bottom, ESPACIADO.xl) }]}>
-              <Text style={styles.modalLabel}>Calificación</Text>
+              <Text style={styles.modalLabel}>{t.lugar.calificacion}</Text>
               <StarRating value={calificacion} onChange={setCalificacion} size={36} />
 
               <Text style={[styles.modalLabel, { marginTop: ESPACIADO.lg }]}>
-                Comentario
+                {t.lugar.comentario}
               </Text>
               <TextInput
                 style={styles.inputComentario}
-                placeholder="Comparte tu experiencia..."
+                placeholder={t.lugar.comentarioPlaceholder}
                 placeholderTextColor={COLORES.textoBorrado}
                 value={comentario}
                 onChangeText={setComentario}
@@ -565,7 +588,7 @@ export default function LugarDetailScreen() {
                   end={{ x: 1, y: 0 }}
                   style={styles.botonPublicarInner}
                 >
-                  <Text style={styles.botonPublicarTexto}>Publicar reseña</Text>
+                  <Text style={styles.botonPublicarTexto}>{t.lugar.publicarResena}</Text>
                 </LinearGradient>
               </TouchableOpacity>
             </View>
@@ -573,7 +596,7 @@ export default function LugarDetailScreen() {
         </View>
       </Modal>
 
-      <LoadingOverlay visible={guardando} mensaje="Publicando reseña..." />
+      <LoadingOverlay visible={guardando} mensaje={t.lugar.publicandoResena} />
     </>
   );
 }
@@ -693,16 +716,20 @@ const styles = StyleSheet.create({
   statEtiqueta: { fontSize: TAMAÑOS.fontoPequeno, color: COLORES.textoBorrado },
   statSep: { width: 1, height: 18, backgroundColor: COLORES.acento },
 
-  // ── Dirección ──────────────────────────────────────────────
+  // ── Info operativa (dirección, horario, teléfono) ───────────
   direccionRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
+    flexDirection: 'column',
+    gap: ESPACIADO.xs,
     backgroundColor: COLORES.fondoGris,
     borderRadius: BORDES.redondeado,
     paddingVertical: ESPACIADO.sm,
     paddingHorizontal: ESPACIADO.md,
     marginBottom: ESPACIADO.xl,
+  },
+  infoOperativaFila: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   direccionTexto: {
     fontSize: TAMAÑOS.fontoPequeno,

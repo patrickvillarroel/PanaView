@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { ImageOff, Store, ShieldCheck, Upload, X } from 'lucide-react';
+import { Store, ShieldCheck } from 'lucide-react';
 import Modal from '../components/Modal';
 import MapPicker from '../components/MapPicker';
+import GaleriaImagenes, { type GaleriaImagenesHandle } from '../components/GaleriaImagenes';
 import { useToast } from '../components/ToastContext';
 import { negociosService, type NegocioPayload } from '../services/negociosService';
+import { usuariosService } from '../services/usuariosService';
 import { getApiError } from '../api/client';
-import type { Categoria, Negocio } from '../types';
-import { portadaUrl } from '../utils/format';
+import type { Categoria, Negocio, PropietarioResumen } from '../types';
 
 interface Props {
   open: boolean;
@@ -19,10 +20,11 @@ interface Props {
 interface FormState {
   nombre: string;
   categoria_id: string;
+  propietario_id: string;
   descripcion: string;
   telefono: string;
   whatsapp: string;
-  horario_dias: string;
+  horario_dias: string[];
   horario_apertura: string;
   horario_cierre: string;
   sitio_web: string;
@@ -32,14 +34,61 @@ interface FormState {
   verificado: boolean;
 }
 
+// Días de la semana en orden, empezando por lunes.
+const DIAS_SEMANA = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+
+const normalizar = (v: string) =>
+  v.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+// Índice del día (0=Lun) al que corresponde un token como "lunes", "Lun", "mié".
+function indiceDia(token: string): number {
+  const t = normalizar(token).slice(0, 3);
+  return DIAS_SEMANA.findIndex((d) => normalizar(d).startsWith(t));
+}
+
+/** Convierte el texto de días guardado ("Lun - Vie", "Lun, Mié") a un arreglo de días. */
+function diasToArray(dias: string): string[] {
+  const s = (dias ?? '').trim();
+  if (!s) return [];
+
+  // Rango "A - B" → expandir de forma inclusiva en orden semanal.
+  const rango = s.match(/^(.+?)\s*[-–]\s*(.+)$/);
+  if (rango) {
+    const a = indiceDia(rango[1]);
+    const b = indiceDia(rango[2]);
+    if (a >= 0 && b >= 0) {
+      const res: string[] = [];
+      let i = a;
+      for (let n = 0; n < 7; n++) {
+        res.push(DIAS_SEMANA[i]);
+        if (i === b) break;
+        i = (i + 1) % 7;
+      }
+      return res;
+    }
+  }
+
+  // Lista separada por comas / "y" / "&".
+  return s
+    .split(/[,/y&]+/i)
+    .map((t) => t.trim())
+    .filter(Boolean)
+    .map((t) => {
+      const j = indiceDia(t);
+      return j >= 0 ? DIAS_SEMANA[j] : null;
+    })
+    .filter((d): d is string => d !== null);
+}
+
 function emptyForm(categorias: Categoria[]): FormState {
   return {
     nombre: '',
     categoria_id: String(categorias[0]?.id ?? 1),
+    propietario_id: '',
     descripcion: '',
     telefono: '',
     whatsapp: '',
-    horario_dias: '',
+    horario_dias: [],
     horario_apertura: '',
     horario_cierre: '',
     sitio_web: '',
@@ -54,8 +103,6 @@ function emptyForm(categorias: Categoria[]): FormState {
 const PHONE_RE = /^[\+\d][\d\s\-\(\)]{5,14}$/;
 const URL_RE = /^https?:\/\/.+\..+/;
 const NOMINATIM = 'https://nominatim.openstreetmap.org/reverse';
-const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
-const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 
 /** Convierte "HH:mm" (24h) a "h:mm AM/PM". */
 function to12h(hhmm: string): string {
@@ -104,33 +151,30 @@ export default function NegocioFormModal({
   const [saving, setSaving] = useState(false);
   const [geocoding, setGeocoding] = useState(false);
 
-  const [imageFile, setImageFile] = useState<File | null>(null);
-  const [imagePreview, setImagePreview] = useState<string | null>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
-  const blobUrl = useRef<string | null>(null);
+  const galeriaRef = useRef<GaleriaImagenesHandle>(null);
+
+  const [propietarios, setPropietarios] = useState<PropietarioResumen[]>([]);
 
   const editing = !!negocio;
 
+  // Cargar la lista de propietarios (usuarios con rol negocio) una sola vez.
   useEffect(() => {
-    if (!open) {
-      if (blobUrl.current) {
-        URL.revokeObjectURL(blobUrl.current);
-        blobUrl.current = null;
-      }
-      return;
-    }
+    usuariosService.propietarios().then(setPropietarios).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
     setErrors({});
-    setImageFile(null);
     if (negocio) {
       const { dias, apertura, cierre } = parseHorario(negocio.horario);
-      setImagePreview(portadaUrl(negocio.imagenes) ?? null);
       setForm({
         nombre: negocio.nombre ?? '',
         categoria_id: String(negocio.categoria_id ?? negocio.categoria?.id ?? 1),
+        propietario_id: negocio.propietario_id ?? '',
         descripcion: negocio.descripcion ?? '',
         telefono: negocio.telefono ?? '',
         whatsapp: negocio.whatsapp ?? '',
-        horario_dias: dias,
+        horario_dias: diasToArray(dias),
         horario_apertura: apertura,
         horario_cierre: cierre,
         sitio_web: negocio.sitio_web ?? '',
@@ -140,7 +184,6 @@ export default function NegocioFormModal({
         verificado: negocio.verificado ?? false,
       });
     } else {
-      setImagePreview(null);
       setForm(emptyForm(categorias));
     }
   }, [open, negocio, categorias]);
@@ -179,36 +222,6 @@ export default function NegocioFormModal({
     }
   }
 
-  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0] ?? null;
-    e.target.value = '';
-    if (!file) return;
-
-    if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
-      toast.error('Formato no válido. Usa JPEG, PNG o WebP');
-      return;
-    }
-    if (file.size > MAX_IMAGE_SIZE) {
-      toast.error('La imagen no puede superar 5 MB');
-      return;
-    }
-
-    if (blobUrl.current) URL.revokeObjectURL(blobUrl.current);
-    const url = URL.createObjectURL(file);
-    blobUrl.current = url;
-    setImageFile(file);
-    setImagePreview(url);
-  }
-
-  function clearImage() {
-    if (blobUrl.current) {
-      URL.revokeObjectURL(blobUrl.current);
-      blobUrl.current = null;
-    }
-    setImageFile(null);
-    setImagePreview(null);
-  }
-
   function validate(): boolean {
     const e: Record<string, string> = {};
 
@@ -216,6 +229,8 @@ export default function NegocioFormModal({
     if (!nombre) e.nombre = 'El nombre es obligatorio';
     else if (nombre.length < 3) e.nombre = 'Mínimo 3 caracteres';
     else if (nombre.length > 150) e.nombre = 'Máximo 150 caracteres';
+
+    if (!form.propietario_id) e.propietario_id = 'Selecciona el dueño del negocio';
 
     const desc = form.descripcion.trim();
     if (desc.length > 1000) e.descripcion = 'Máximo 1000 caracteres';
@@ -251,8 +266,20 @@ export default function NegocioFormModal({
     return Object.keys(e).length === 0;
   }
 
+  function toggleDia(dia: string) {
+    setForm((f) => {
+      const activo = f.horario_dias.includes(dia);
+      const next = activo
+        ? f.horario_dias.filter((d) => d !== dia)
+        : [...f.horario_dias, dia];
+      // Mantener el orden semanal.
+      next.sort((a, b) => DIAS_SEMANA.indexOf(a) - DIAS_SEMANA.indexOf(b));
+      return { ...f, horario_dias: next };
+    });
+  }
+
   function buildHorario(): string | undefined {
-    const dias = form.horario_dias.trim();
+    const dias = form.horario_dias.join(', ');
     const tieneHoras = form.horario_apertura && form.horario_cierre;
     const rango = tieneHoras ? `${to12h(form.horario_apertura)} - ${to12h(form.horario_cierre)}` : '';
     if (dias && rango) return `${dias}: ${rango}`;
@@ -266,6 +293,7 @@ export default function NegocioFormModal({
     const payload: NegocioPayload = {
       nombre: form.nombre.trim(),
       categoria_id: Number(form.categoria_id),
+      propietario_id: form.propietario_id,
       descripcion: form.descripcion.trim() || undefined,
       telefono: form.telefono.trim() || undefined,
       whatsapp: form.whatsapp.trim() || undefined,
@@ -292,11 +320,11 @@ export default function NegocioFormModal({
         toast.success('Negocio creado correctamente');
       }
 
-      if (imageFile) {
+      if (galeriaRef.current?.tienePendientes()) {
         try {
-          await negociosService.uploadImage(savedId, imageFile);
+          await galeriaRef.current.subirPendientes(savedId);
         } catch {
-          toast.error('El negocio se guardó, pero no se pudo subir la imagen');
+          toast.error('El negocio se guardó, pero no se pudieron subir todas las imágenes');
         }
       }
 
@@ -378,6 +406,32 @@ export default function NegocioFormModal({
           </div>
         </div>
 
+        {/* Dueño del negocio */}
+        <div>
+          <label className="label">Dueño del negocio *</label>
+          <select
+            className={`select ${errors.propietario_id ? 'invalid' : ''}`}
+            value={form.propietario_id}
+            onChange={(e) => set('propietario_id', e.target.value)}
+          >
+            <option value="" disabled>
+              Selecciona un propietario…
+            </option>
+            {propietarios.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.nombre} · {p.email}
+              </option>
+            ))}
+          </select>
+          <div className="field-footer">
+            {errors.propietario_id ? (
+              <span className="field-error">{errors.propietario_id}</span>
+            ) : (
+              <span className="help">Solo usuarios registrados como propietarios (rol negocio).</span>
+            )}
+          </div>
+        </div>
+
         {/* Descripción */}
         <div>
           <label className="label">Descripción</label>
@@ -428,18 +482,42 @@ export default function NegocioFormModal({
         <div>
           <label className="label">Horario de atención</label>
           <div className="help" style={{ marginBottom: 8 }}>
-            Días de atención y horas de apertura/cierre (opcional).
+            Elige los días de atención y las horas de apertura/cierre (opcional).
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 1fr 1fr', gap: 10 }}>
-            <div>
-              <div style={{ fontSize: 11.5, color: 'var(--muted)', marginBottom: 4 }}>Días</div>
-              <input
-                className="input"
-                value={form.horario_dias}
-                onChange={(e) => set('horario_dias', e.target.value)}
-                placeholder="Ej. Lun - Vie"
-              />
+
+          {/* Selector de días de atención */}
+          <div style={{ marginBottom: 12 }}>
+            <div style={{ fontSize: 11.5, color: 'var(--muted)', marginBottom: 6 }}>Días que abre</div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              {DIAS_SEMANA.map((dia) => {
+                const activo = form.horario_dias.includes(dia);
+                return (
+                  <button
+                    key={dia}
+                    type="button"
+                    onClick={() => toggleDia(dia)}
+                    aria-pressed={activo}
+                    style={{
+                      minWidth: 46,
+                      padding: '7px 12px',
+                      borderRadius: 999,
+                      border: `1px solid ${activo ? 'var(--brand-600)' : 'var(--border-strong)'}`,
+                      background: activo ? 'var(--brand-600)' : 'var(--surface)',
+                      color: activo ? '#fff' : 'var(--text)',
+                      fontSize: 13,
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      transition: 'all 0.15s',
+                    }}
+                  >
+                    {dia}
+                  </button>
+                );
+              })}
             </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
             <div>
               <div style={{ fontSize: 11.5, color: 'var(--muted)', marginBottom: 4 }}>Abre</div>
               <input
@@ -537,43 +615,21 @@ export default function NegocioFormModal({
           {errors.direccion && <div className="field-error">{errors.direccion}</div>}
         </div>
 
-        {/* Imagen de portada */}
+        {/* Imágenes */}
         <div>
-          <label className="label">Imagen de portada</label>
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/jpeg,image/jpg,image/png,image/webp"
-            style={{ display: 'none' }}
-            onChange={handleFileChange}
+          <label className="label">Imágenes</label>
+          <GaleriaImagenes
+            ref={galeriaRef}
+            entidadId={negocio?.id ?? null}
+            imagenesIniciales={negocio?.imagenes ?? []}
+            servicio={{
+              upload: (id, file, opts) =>
+                negociosService.uploadImage(id, file, { esPortada: opts.esPortada, orden: opts.orden }),
+              eliminar: (id, imagenId) => negociosService.deleteImage(id, imagenId),
+              marcarPortada: (id, imagenId) => negociosService.setPortada(id, imagenId),
+            }}
+            onError={(msg) => toast.error(msg)}
           />
-          {imagePreview ? (
-            <div className="img-picker img-picker--preview">
-              <img src={imagePreview} alt="Portada" className="img-picker-img" />
-              <div className="img-picker-overlay">
-                <button
-                  type="button"
-                  className="img-picker-change"
-                  onClick={() => fileRef.current?.click()}
-                >
-                  <Upload size={14} /> Cambiar
-                </button>
-                <button type="button" className="img-picker-remove" onClick={clearImage}>
-                  <X size={14} />
-                </button>
-              </div>
-            </div>
-          ) : (
-            <button
-              type="button"
-              className="img-picker img-picker--empty"
-              onClick={() => fileRef.current?.click()}
-            >
-              <ImageOff size={28} className="img-picker-empty-icon" />
-              <span>Haz clic para subir una imagen</span>
-              <span className="img-picker-hint">JPEG, PNG o WebP · máx. 5 MB</span>
-            </button>
-          )}
         </div>
 
         {/* Verificado */}

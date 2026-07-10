@@ -6,6 +6,7 @@ const rateLimit = require('express-rate-limit');
 const swaggerUi = require('swagger-ui-express');
 const swaggerSpec = require('./src/config/swagger');
 const authRoutes = require('./src/routes/authRoutes');
+const usuariosRoutes = require('./src/routes/usuariosRoutes');
 const lugaresRoutes = require('./src/routes/lugaresRoutes');
 const negociosRoutes = require('./src/routes/negociosRoutes');
 const resenasRoutes = require('./src/routes/resenasRoutes');
@@ -16,6 +17,7 @@ const imagenesNegocioRoutes = require('./src/routes/imagenesNegocioRoutes');
 const resenasNegociosRoutes = require('./src/routes/resenasNegociosRoutes');
 const imagenesPromocionRoutes = require('./src/routes/imagenesPromocionRoutes');
 const imagenesLugarRoutes = require('./src/routes/imagenesLugarRoutes');
+const imagenesUsuarioRoutes = require('./src/routes/imagenesUsuarioRoutes');
 const facturacionRoutes = require('./src/routes/facturacionRoutes');
 const facturacionController = require('./src/controllers/facturacionController');
 const errorMiddleware = require('./src/middlewares/errorMiddleware');
@@ -71,6 +73,7 @@ if (process.env.NODE_ENV !== 'production') {
 
 // Rutas
 app.use('/api/auth', authRoutes);
+app.use('/api/usuarios', usuariosRoutes);
 app.use('/api/lugares', lugaresRoutes);
 app.use('/api/negocios', negociosRoutes);
 app.use('/api/resenas', resenasRoutes);
@@ -81,6 +84,7 @@ app.use('/api/imagenes-negocio', imagenesNegocioRoutes);
 app.use('/api/resenas-negocios', resenasNegociosRoutes);
 app.use('/api/imagenes-promocion', imagenesPromocionRoutes);
 app.use('/api/imagenes-lugar', imagenesLugarRoutes);
+app.use('/api/imagenes-usuario', imagenesUsuarioRoutes);
 app.use('/api/facturacion', facturacionRoutes);
 
 // Health check

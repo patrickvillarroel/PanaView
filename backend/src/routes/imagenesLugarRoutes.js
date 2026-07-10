@@ -64,6 +64,27 @@ router.post(
   },
 );
 
+// PATCH /api/imagenes-lugar/:lugarId/:imagenId — marcar como portada
+router.patch('/:lugarId/:imagenId', authMiddleware, roleMiddleware('admin'), async (req, res, next) => {
+  try {
+    const { lugarId, imagenId } = req.params;
+
+    const imagen = await ImagenLugar.findOne({ where: { id: imagenId, lugar_id: lugarId } });
+    if (!imagen) return error(res, 'Imagen no encontrada', 404);
+
+    await ImagenLugar.update(
+      { es_portada: false },
+      { where: { lugar_id: lugarId, es_portada: true } },
+    );
+    imagen.es_portada = true;
+    await imagen.save();
+
+    return success(res, imagen);
+  } catch (err) {
+    next(err);
+  }
+});
+
 // DELETE /api/imagenes-lugar/:lugarId/:imagenId
 router.delete('/:lugarId/:imagenId', authMiddleware, roleMiddleware('admin'), async (req, res, next) => {
   try {

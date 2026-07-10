@@ -28,27 +28,37 @@ async function upsertPortadaLugar(lugarId, urlPortada) {
   }
 }
 
+
 // Obtener lugares cercanos por geolocalización
 async function getLugaresCercanos(req, res, next) {
   try {
-    const { lat, lng, radio } = req.query;
-    
+    const { lat, lng, radio, categoria_id } = req.query;
+
     // Validar parámetros
     if (!lat || !lng) {
       return error(res, 'Latitud y longitud son requeridas', 400);
     }
-    
+
     const latNum = parseFloat(lat);
     const lngNum = parseFloat(lng);
     const radioNum = parseInt(radio) || 500;
-    
+
     if (isNaN(latNum) || isNaN(lngNum) || radioNum <= 0) {
       return error(res, 'Parámetros de geolocalización inválidos', 400);
     }
-    
-    // Obtener todos los lugares activos
+
+    const whereLugar = { activo: true };
+    if (categoria_id) {
+      const categoriaIdNum = parseInt(categoria_id);
+      if (isNaN(categoriaIdNum)) {
+        return error(res, 'categoria_id inválido', 400);
+      }
+      whereLugar.categoria_id = categoriaIdNum;
+    }
+
+    // Obtener todos los lugares activos (filtrados por categoría si se indicó)
     const lugares = await Lugar.findAll({
-      where: { activo: true },
+      where: whereLugar,
       include: [
         {
           model: CategoriaLugar,
@@ -174,7 +184,7 @@ async function getAllLugares(req, res, next) {
         {
           model: ImagenLugar,
           as: 'imagenes',
-          attributes: ['url', 'es_portada', 'orden'],
+          attributes: ['id', 'url', 'es_portada', 'orden'],
         },
       ],
       order: [['creado_en', 'DESC']],
@@ -189,23 +199,27 @@ async function getAllLugares(req, res, next) {
 // Crear lugar (solo admin)
 async function createLugar(req, res, next) {
   try {
-    const { nombre, descripcion, historia, latitud, longitud, direccion, provincia, categoria_id, audio_url, imagen_portada } = req.body;
+    const { nombre, descripcion, historia, latitud, longitud, direccion, provincia, telefono, horario, categoria_id, audio_url, imagen_portada } = req.body;
 
     if (!nombre || !descripcion || !latitud || !longitud || !categoria_id) {
       return error(res, 'Faltan campos requeridos', 400);
     }
 
     const historiaEn = historia ? await traducirTexto(historia) : null;
+    const descripcionEn = descripcion ? await traducirTexto(descripcion) : null;
 
     const lugar = await Lugar.create({
       nombre,
       descripcion,
+      descripcion_en: descripcionEn,
       historia,
       historia_en: historiaEn,
       latitud,
       longitud,
       direccion,
       provincia,
+      telefono,
+      horario,
       audio_url,
       categoria_id,
     });
@@ -222,7 +236,7 @@ async function createLugar(req, res, next) {
 async function updateLugar(req, res, next) {
   try {
     const { id } = req.params;
-    const { nombre, descripcion, historia, latitud, longitud, direccion, provincia, categoria_id, audio_url, imagen_portada } = req.body;
+    const { nombre, descripcion, historia, latitud, longitud, direccion, provincia, telefono, horario, categoria_id, audio_url, imagen_portada } = req.body;
 
     const lugar = await Lugar.findByPk(id);
     if (!lugar) {
@@ -232,15 +246,21 @@ async function updateLugar(req, res, next) {
     const historiaCambio = historia !== undefined && historia !== lugar.historia;
     const historiaEn = historiaCambio ? await traducirTexto(historia) : lugar.historia_en;
 
+    const descripcionCambio = descripcion !== undefined && descripcion !== lugar.descripcion;
+    const descripcionEn = descripcionCambio ? await traducirTexto(descripcion) : lugar.descripcion_en;
+
     await lugar.update({
       nombre: nombre ?? lugar.nombre,
       descripcion: descripcion ?? lugar.descripcion,
+      descripcion_en: descripcionEn,
       historia: historia ?? lugar.historia,
       historia_en: historiaEn,
       latitud: latitud ?? lugar.latitud,
       longitud: longitud ?? lugar.longitud,
       direccion: direccion ?? lugar.direccion,
       provincia: provincia ?? lugar.provincia,
+      telefono: telefono ?? lugar.telefono,
+      horario: horario ?? lugar.horario,
       audio_url: audio_url ?? lugar.audio_url,
       categoria_id: categoria_id ?? lugar.categoria_id,
     });
@@ -274,7 +294,7 @@ async function deleteLugar(req, res, next) {
 // Buscar lugares por texto libre
 async function buscarLugares(req, res, next) {
   try {
-    const { q } = req.query;
+    const { q, categoria_id } = req.query;
 
     if (!q || !q.trim()) {
       return error(res, 'El parámetro "q" es requerido', 400);
@@ -283,16 +303,26 @@ async function buscarLugares(req, res, next) {
     const query = q.trim();
     const like = `%${query}%`;
 
+    const whereLugar = {
+      activo: true,
+      [Op.or]: [
+        { nombre: { [Op.like]: like } },
+        { descripcion: { [Op.like]: like } },
+        { provincia: { [Op.like]: like } },
+        { '$categoria.nombre$': { [Op.like]: like } },
+      ],
+    };
+
+    if (categoria_id) {
+      const categoriaIdNum = parseInt(categoria_id);
+      if (isNaN(categoriaIdNum)) {
+        return error(res, 'categoria_id inválido', 400);
+      }
+      whereLugar.categoria_id = categoriaIdNum;
+    }
+
     const lugares = await Lugar.findAll({
-      where: {
-        activo: true,
-        [Op.or]: [
-          { nombre: { [Op.like]: like } },
-          { descripcion: { [Op.like]: like } },
-          { provincia: { [Op.like]: like } },
-          { '$categoria.nombre$': { [Op.like]: like } },
-        ],
-      },
+      where: whereLugar,
       include: [
         {
           model: CategoriaLugar,

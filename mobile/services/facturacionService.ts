@@ -37,12 +37,22 @@ export interface CanjeHistorial {
 export interface ResumenNegocio {
   cicloActual: CicloFacturacion | null;
   historial: CicloFacturacion[];
+  renovacionAutomatica: boolean;
   estadisticas: {
     totalGenerado: number;
     totalAdeudado: number;
     ciclosPendientes: number;
     canjeosSinCiclo: number;
   };
+}
+
+export interface MetodoPago {
+  id: string;
+  marca: string;
+  ultimos4: string;
+  expMes: number;
+  expAnio: number;
+  predeterminado: boolean;
 }
 
 export interface ResumenCRM {
@@ -95,6 +105,32 @@ class FacturacionService {
 
   async configurarNegocio(negocioId: string, payload: { comision_porcentaje?: number; tipo_ciclo?: string }): Promise<void> {
     await api.put(`/facturacion/negocio/${negocioId}/config`, payload);
+  }
+
+  async listarMetodosPago(negocioId: string): Promise<MetodoPago[]> {
+    const r = await api.get<ApiResponse<{ metodos: MetodoPago[] }>>(`/facturacion/negocio/${negocioId}/metodos-pago`);
+    return r.data.data?.metodos ?? [];
+  }
+
+  async agregarMetodoPago(negocioId: string): Promise<{ url: string }> {
+    const r = await api.post<ApiResponse<{ url: string }>>(`/facturacion/negocio/${negocioId}/metodos-pago`);
+    return r.data.data!;
+  }
+
+  async eliminarMetodoPago(negocioId: string, metodoId: string): Promise<void> {
+    await api.delete(`/facturacion/negocio/${negocioId}/metodos-pago/${metodoId}`);
+  }
+
+  async marcarMetodoPredeterminado(negocioId: string, metodoId: string): Promise<void> {
+    await api.patch(`/facturacion/negocio/${negocioId}/metodos-pago/${metodoId}/predeterminado`);
+  }
+
+  async actualizarRenovacionAutomatica(negocioId: string, activo: boolean): Promise<boolean> {
+    const r = await api.patch<ApiResponse<{ renovacion_automatica: boolean }>>(
+      `/facturacion/negocio/${negocioId}/renovacion-automatica`,
+      { activo }
+    );
+    return r.data.data!.renovacion_automatica;
   }
 }
 

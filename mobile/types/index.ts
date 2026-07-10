@@ -11,11 +11,14 @@ export interface Lugar {
   id: string;
   nombre: string;
   descripcion: string;
+  descripcion_en?: string;
   historia?: string;
   latitud: number;
   longitud: number;
   direccion?: string;
   provincia?: string;
+  telefono?: string;
+  horario?: string;
   audio_url?: string;
   historia_en?: string;
   activo?: boolean;
